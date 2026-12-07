@@ -1,8 +1,11 @@
 package dev.textmate.grammar.raw
 
+import com.google.gson.Gson
 import com.google.gson.TypeAdapter
+import com.google.gson.TypeAdapterFactory
 import com.google.gson.annotations.JsonAdapter
 import com.google.gson.annotations.SerializedName
+import com.google.gson.reflect.TypeToken
 import com.google.gson.stream.JsonReader
 import com.google.gson.stream.JsonToken
 import com.google.gson.stream.JsonWriter
@@ -31,13 +34,17 @@ public data class RawRule(
     public val name: String? = null,
     public val contentName: String? = null,
     public val match: String? = null,
+    @JsonAdapter(CapturesAdapterFactory::class)
     public val captures: Map<String, RawRule>? = null,
     public val begin: String? = null,
+    @JsonAdapter(CapturesAdapterFactory::class)
     public val beginCaptures: Map<String, RawRule>? = null,
     public val end: String? = null,
+    @JsonAdapter(CapturesAdapterFactory::class)
     public val endCaptures: Map<String, RawRule>? = null,
     @SerializedName("while")
     public val whilePattern: String? = null,
+    @JsonAdapter(CapturesAdapterFactory::class)
     public val whileCaptures: Map<String, RawRule>? = null,
     public val patterns: List<RawRule>? = null,
     public val repository: Map<String, RawRule>? = null,
@@ -70,4 +77,46 @@ internal class BooleanOrIntAdapter : TypeAdapter<Int?>() {
                 null
             }
         }
+}
+
+/**
+ * Deserializes a captures map, skipping entries whose value is not an object, such as the `"comment"` notes
+ * VS Code's YAML grammars keep next to the numbered captures. vscode-textmate ignores them as well
+ * (`RuleFactory._compileCaptures` skips the `comment` key).
+ */
+internal class CapturesAdapterFactory : TypeAdapterFactory {
+    override fun <T> create(gson: Gson, type: TypeToken<T>): TypeAdapter<T> {
+        val rule = gson.getAdapter(RawRule::class.java)
+        val adapter = object : TypeAdapter<Map<String, RawRule>?>() {
+            override fun write(out: JsonWriter, value: Map<String, RawRule>?) {
+                if (value == null) {
+                    out.nullValue()
+                    return
+                }
+                out.beginObject()
+                for ((key, captureRule) in value) {
+                    out.name(key)
+                    rule.write(out, captureRule)
+                }
+                out.endObject()
+            }
+
+            override fun read(input: JsonReader): Map<String, RawRule>? {
+                if (input.peek() == JsonToken.NULL) {
+                    input.nextNull()
+                    return null
+                }
+                val captures = LinkedHashMap<String, RawRule>()
+                input.beginObject()
+                while (input.hasNext()) {
+                    val key = input.nextName()
+                    if (input.peek() == JsonToken.BEGIN_OBJECT) captures[key] = rule.read(input) else input.skipValue()
+                }
+                input.endObject()
+                return captures
+            }
+        }
+        @Suppress("UNCHECKED_CAST")
+        return adapter as TypeAdapter<T>
+    }
 }
