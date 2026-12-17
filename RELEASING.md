@@ -24,7 +24,7 @@ Configure these in the repository's `maven-central` environment
 
 ## Cutting a release
 
-1. Make sure `main` is green.
+1. Make sure `main` is green and the Central Portal token behind `MAVEN_CENTRAL_USERNAME`/`MAVEN_CENTRAL_PASSWORD` has not expired. Portal tokens expire on the date chosen when they are generated.
 2. Set the release version in `gradle.properties` (`VERSION_NAME`, drop `-SNAPSHOT`) and update the install coordinates in `README.md`.
 3. Commit as `Release X.Y.Z`.
 4. Tag and push:
@@ -42,4 +42,5 @@ Configure these in the repository's `maven-central` environment
 
 - `VERSION_NAME` is the single source of truth; `TextMateGrammar.VERSION` is generated from it at build time.
 - The publish is irreversible — Maven Central coordinates cannot be reused or unpublished.
+- If the publish step fails with `Upload failed: {"error":{"message":"Invalid token"}}`, nothing was uploaded. Generate a new token at <https://central.sonatype.com/usertoken>, update both secrets, and re-run the failed job; the tag stays as is.
 - To publish from a machine instead of CI, run `./gradlew publishAndReleaseToMavenCentral` with the same credentials as local Gradle properties.
