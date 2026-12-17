@@ -179,4 +179,27 @@ class GrammarReaderTest {
         assertEquals(fromStream.patterns!!.size, fromString.patterns!!.size)
         assertEquals(fromStream.repository!!.keys, fromString.repository!!.keys)
     }
+
+    // ── Captures ────────────────────────────────────────────────────
+
+    @Test
+    fun `non-object entries in captures are skipped`() {
+        // VS Code's YAML grammars keep "comment" notes next to numbered captures; vscode-textmate ignores them
+        val json = """
+            {
+              "scopeName": "source.test",
+              "patterns": [{
+                "begin": "(a)",
+                "beginCaptures": { "1": { "name": "keyword.test" }, "comment": "a note" },
+                "end": "(b)",
+                "endCaptures": { "comment": "another note", "1": { "name": "keyword.test" } },
+                "captures": { "0": { "name": "x.test" }, "comment": null }
+              }]
+            }
+        """.trimIndent()
+        val rule = GrammarReader.readGrammar(json).patterns!!.single()
+        assertEquals(mapOf("1" to RawRule(name = "keyword.test")), rule.beginCaptures)
+        assertEquals(mapOf("1" to RawRule(name = "keyword.test")), rule.endCaptures)
+        assertEquals(mapOf("0" to RawRule(name = "x.test")), rule.captures)
+    }
 }

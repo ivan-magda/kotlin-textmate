@@ -6,6 +6,7 @@
 -keep class dev.textmate.grammar.raw.RawGrammar { *; }
 -keep class dev.textmate.grammar.raw.RawRule { *; }
 -keep class dev.textmate.grammar.raw.BooleanOrIntAdapter { *; }
+-keep class dev.textmate.grammar.raw.CapturesAdapterFactory { *; }
 
 # Theme models (internal, still populated by Gson reflection)
 -keep class dev.textmate.theme.RawTheme { *; }
