@@ -21,7 +21,9 @@ jobs:
       url: https://central.sonatype.com/artifact/io.github.ivan-magda/kotlin-textmate-core
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Verify tag matches VERSION_NAME
         run: |
@@ -37,7 +39,7 @@ jobs:
           esac
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 17
