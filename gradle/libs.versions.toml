@@ -10,22 +10,22 @@ minSdk = "24"
 targetSdk = "35"
 
 # Core dependencies
-joni = "2.2.1"
-jcodings = "1.0.58"
-gson = "2.11.0"
+joni = "2.2.12"
+jcodings = "1.0.67"
+gson = "2.15.0"
 
 # Benchmark
-kotlinxBenchmark = "0.4.16"
+kotlinxBenchmark = "0.5.0"
 
 # Static analysis
 detekt = "1.23.8"
 
 # Publishing
-mavenPublish = "0.35.0"
-dokka = "2.0.0"
+mavenPublish = "0.37.0"
+dokka = "2.3.0"
 
 # API surface validation
-binaryCompatibilityValidator = "0.16.3"
+binaryCompatibilityValidator = "0.18.2"
 
 # AndroidX & Compose
 composeBom = "2024.12.01"
