@@ -1,0 +1,63 @@
+version: 2
+updates:
+  # Reads gradle/libs.versions.toml, which build-logic shares, and the Gradle wrapper.
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 21
+      semver-major-days: 30
+      semver-minor-days: 21
+      semver-patch-days: 14
+    groups:
+      kotlin:
+        patterns:
+          - "org.jetbrains.kotlin:*"
+          - "org.jetbrains.kotlin.*"
+      android-gradle-plugin:
+        patterns:
+          - "com.android.*"
+      compose:
+        patterns:
+          - "androidx.compose*"
+      testing:
+        patterns:
+          - "junit:junit"
+          - "androidx.test*"
+      androidx:
+        patterns:
+          - "androidx.*"
+      minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
+      security:
+        applies-to: security-updates
+        patterns:
+          - "*"
+
+  # tools/generate-golden is left out on purpose: it pins vscode-textmate to the
+  # upstream baseline in docs/UPSTREAM.md, so it moves only with a port update.
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 21
+    groups:
+      actions:
+        patterns:
+          - "*"
+        exclude-patterns:
+          # gradle/actions v6 changes how Gradle caching works; review it on its own.
+          - "gradle/actions*"
+      actions-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
