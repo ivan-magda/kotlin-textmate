@@ -81,8 +81,9 @@ internal class BooleanOrIntAdapter : TypeAdapter<Int?>() {
 
 /**
  * Deserializes a captures map, skipping entries whose value is not an object, such as the `"comment"` notes
- * VS Code's YAML grammars keep next to the numbered captures. vscode-textmate ignores them as well
- * (`RuleFactory._compileCaptures` skips the `comment` key).
+ * VS Code's YAML grammars keep next to the numbered captures. vscode-textmate never uses them either:
+ * `RuleFactory._compileCaptures` parses a non-numeric key such as `comment` to `NaN`, and tokenization
+ * only reads numeric capture indices.
  */
 internal class CapturesAdapterFactory : TypeAdapterFactory {
     override fun <T> create(gson: Gson, type: TypeToken<T>): TypeAdapter<T> {
