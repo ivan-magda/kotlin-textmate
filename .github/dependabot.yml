@@ -2,6 +2,8 @@ version: 2
 updates:
   # Reads gradle/libs.versions.toml, which build-logic shares, and the Gradle wrapper.
   - package-ecosystem: gradle
+    assignees:
+      - ivan-magda
     directory: /
     schedule:
       interval: weekly
@@ -44,6 +46,8 @@ updates:
   # upstream baseline in docs/UPSTREAM.md, so it moves only with a port update.
 
   - package-ecosystem: github-actions
+    assignees:
+      - ivan-magda
     directory: /
     schedule:
       interval: weekly
