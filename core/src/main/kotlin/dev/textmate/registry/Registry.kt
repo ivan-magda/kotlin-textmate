@@ -1,6 +1,7 @@
 package dev.textmate.registry
 
 import dev.textmate.grammar.Grammar
+import dev.textmate.grammar.TokenMetadataConfig
 import dev.textmate.grammar.raw.RawGrammar
 import dev.textmate.regex.IOnigLib
 import dev.textmate.regex.JoniOnigLib
@@ -18,22 +19,27 @@ public class Registry @JvmOverloads constructor(
 ) {
     private val stateLock = Any()
     private val rawGrammars = LinkedHashMap<String, RawGrammar>()
-    private val grammars = mutableMapOf<String, Grammar>()
+    private val grammars = mutableMapOf<GrammarCacheKey, Grammar>()
     private val rawLoads = mutableMapOf<String, PendingLoad<RawGrammar?>>()
-    private val grammarLoads = mutableMapOf<String, PendingLoad<Grammar?>>()
+    private val grammarLoads = mutableMapOf<GrammarCacheKey, PendingLoad<Grammar?>>()
 
     public fun addGrammar(rawGrammar: RawGrammar) {
         val scopeName = rawGrammar.scopeName
         synchronized(stateLock) {
             rawGrammars[scopeName] = rawGrammar
-            grammars.remove(scopeName)
+            grammars.keys.removeAll { it.scopeName == scopeName }
             rawLoads.remove(scopeName)
-            grammarLoads.remove(scopeName)
+            grammarLoads.keys.removeAll { it.scopeName == scopeName }
         }
     }
 
-    public fun loadGrammar(scopeName: String): Grammar? =
-        loadOnce(scopeName, grammars, grammarLoads) {
+    @JvmOverloads
+    public fun loadGrammar(
+        scopeName: String,
+        metadataConfig: TokenMetadataConfig = TokenMetadataConfig()
+    ): Grammar? {
+        val cacheKey = GrammarCacheKey(scopeName, metadataConfig)
+        return loadOnce(cacheKey, scopeName, grammars, grammarLoads) {
             val raw = resolveRawGrammar(scopeName) ?: return@loadOnce null
             Grammar(
                 rootScopeName = raw.scopeName,
@@ -44,27 +50,30 @@ public class Registry @JvmOverloads constructor(
                     synchronized(stateLock) {
                         rawGrammars.values.filter { it.injectionSelector != null }
                     }
-                }
+                },
+                metadataConfig = metadataConfig
             )
         }
+    }
 
     private fun resolveRawGrammar(scopeName: String): RawGrammar? =
-        loadOnce(scopeName, rawGrammars, rawLoads) {
+        loadOnce(scopeName, scopeName, rawGrammars, rawLoads) {
             grammarSource.loadRawGrammar(scopeName)
         }
 
     @Suppress("ReturnCount")
-    private fun <T : Any> loadOnce(
+    private fun <K, T : Any> loadOnce(
+        key: K,
         scopeName: String,
-        cache: MutableMap<String, T>,
-        loads: MutableMap<String, PendingLoad<T?>>,
+        cache: MutableMap<K, T>,
+        loads: MutableMap<K, PendingLoad<T?>>,
         load: () -> T?
     ): T? {
         while (true) {
             var owner = false
             val pending = synchronized(stateLock) {
-                cache[scopeName]?.let { return it }
-                loads.getOrPut(scopeName) {
+                cache[key]?.let { return it }
+                loads.getOrPut(key) {
                     owner = true
                     PendingLoad(scopeName)
                 }
@@ -73,11 +82,16 @@ public class Registry @JvmOverloads constructor(
                 return pending.run(load) { value ->
                     synchronized(stateLock) {
                         // Only the active load may publish. addGrammar invalidates the pending entry.
-                        if (loads.remove(scopeName, pending) && value != null) cache[scopeName] = value
+                        if (loads.remove(key, pending) && value != null) cache[key] = value
                     }
                 }
             }
             pending.await()?.let { return it.getOrThrow() }
         }
     }
+
+    private data class GrammarCacheKey(
+        val scopeName: String,
+        val metadataConfig: TokenMetadataConfig
+    )
 }

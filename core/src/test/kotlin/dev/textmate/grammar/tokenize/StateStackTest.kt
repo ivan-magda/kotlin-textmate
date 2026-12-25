@@ -1,5 +1,6 @@
 package dev.textmate.grammar.tokenize
 
+import dev.textmate.grammar.EncodedTokenAttributes
 import dev.textmate.grammar.rule.MatchRule
 import dev.textmate.grammar.rule.RuleId
 import dev.textmate.grammar.rule.TestRuleFactoryHelper
@@ -14,7 +15,7 @@ import org.junit.Test
 
 class StateStackTest {
 
-    private val rootScopes = AttributedScopeStack.createRoot("source.test", 0)
+    private val rootScopes = AttributedScopeStack.createRoot("source.test", EncodedTokenAttributes.EMPTY)
 
     private fun makeStack(
         ruleId: RuleId = RuleId(1),
@@ -115,8 +116,8 @@ class StateStackTest {
 
     @Test
     fun `contentNameScopesList IS part of equality`() {
-        val scopesA = AttributedScopeStack.createRoot("source.a", 0)
-        val scopesB = AttributedScopeStack.createRoot("source.b", 0)
+        val scopesA = AttributedScopeStack.createRoot("source.a", EncodedTokenAttributes.EMPTY)
+        val scopesB = AttributedScopeStack.createRoot("source.b", EncodedTokenAttributes.EMPTY)
 
         val a = StateStackImpl.NULL.push(RuleId(5), -1, -1, false, null, rootScopes, scopesA)
         val b = StateStackImpl.NULL.push(RuleId(5), -1, -1, false, null, rootScopes, scopesB)
@@ -187,15 +188,15 @@ class StateStackTest {
 
     @Test
     fun `withContentNameScopesList returns same instance if unchanged`() {
-        val scopes = AttributedScopeStack.createRoot("source.test", 0)
+        val scopes = AttributedScopeStack.createRoot("source.test", EncodedTokenAttributes.EMPTY)
         val stack = StateStackImpl.NULL.push(RuleId(1), -1, -1, false, null, rootScopes, scopes)
         assertSame(stack, stack.withContentNameScopesList(scopes))
     }
 
     @Test
     fun `withContentNameScopesList returns new instance with different scopes`() {
-        val scopesA = AttributedScopeStack.createRoot("source.a", 0)
-        val scopesB = AttributedScopeStack.createRoot("source.b", 0)
+        val scopesA = AttributedScopeStack.createRoot("source.a", EncodedTokenAttributes.EMPTY)
+        val scopesB = AttributedScopeStack.createRoot("source.b", EncodedTokenAttributes.EMPTY)
         val stack = StateStackImpl.NULL.push(RuleId(1), -1, -1, false, null, rootScopes, scopesA)
         val updated = stack.withContentNameScopesList(scopesB)
         assertNotSame(stack, updated)
@@ -250,7 +251,7 @@ class StateStackTest {
 
     @Test
     fun `withContentNameScopesList on NULL creates new root`() {
-        val scopes = AttributedScopeStack.createRoot("source.test", 0)
+        val scopes = AttributedScopeStack.createRoot("source.test", EncodedTokenAttributes.EMPTY)
         val result = StateStackImpl.NULL.withContentNameScopesList(scopes)
         assertNotSame(StateStackImpl.NULL, result)
         assertSame(scopes, result.contentNameScopesList)
@@ -286,8 +287,8 @@ class StateStackTest {
 
     @Test
     fun `different contentNameScopesList produces different hashCodes`() {
-        val scopesA = AttributedScopeStack.createRoot("source.a", 0)
-        val scopesB = AttributedScopeStack.createRoot("source.b", 0)
+        val scopesA = AttributedScopeStack.createRoot("source.a", EncodedTokenAttributes.EMPTY)
+        val scopesB = AttributedScopeStack.createRoot("source.b", EncodedTokenAttributes.EMPTY)
         val a = StateStackImpl.NULL.push(RuleId(5), -1, -1, false, null, rootScopes, scopesA)
         val b = StateStackImpl.NULL.push(RuleId(5), -1, -1, false, null, rootScopes, scopesB)
         assertNotEquals(a.hashCode(), b.hashCode())
@@ -297,7 +298,7 @@ class StateStackTest {
 
     @Test
     fun `toString formats stack elements`() {
-        val scopes = AttributedScopeStack.createRoot("source.test", 0)
+        val scopes = AttributedScopeStack.createRoot("source.test", EncodedTokenAttributes.EMPTY)
         val stack = StateStackImpl.NULL.push(RuleId(7), -1, -1, false, null, scopes, scopes)
         val str = stack.toString()
         assertTrue(str.startsWith("["))

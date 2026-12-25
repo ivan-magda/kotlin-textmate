@@ -5,7 +5,8 @@ import dev.textmate.grammar.tokenize.StateStack
 public data class Token(
     public val startIndex: Int,
     public val endIndex: Int,
-    public val scopes: List<String>
+    public val scopes: List<String>,
+    public val metadata: EncodedTokenAttributes = EncodedTokenAttributes.EMPTY
 )
 
 /**
