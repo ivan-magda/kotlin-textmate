@@ -36,67 +36,17 @@ public object ThemeReader {
         var globalIndex = 0
         val allRules = mutableListOf<ParsedThemeRule>()
         var themeName = ""
-        var editorForeground: Long? = null
-        var editorBackground: Long? = null
 
         for (stream in inputStreams) {
             val raw = parseRawTheme(stream)
             if (raw.name != null) themeName = raw.name
 
-            raw.colors?.get("editor.foreground")?.let { parseHexColor(it) }?.let { editorForeground = it }
-            raw.colors?.get("editor.background")?.let { parseHexColor(it) }?.let { editorBackground = it }
-
-            val settings = raw.tokenColors ?: raw.settings ?: continue
-
-            for (setting in settings) {
-                val style = setting.settings ?: continue
-                val foreground = style.foreground?.let { parseHexColor(it) }
-                val background = style.background?.let { parseHexColor(it) }
-                val fontStyle = parseFontStyle(style.fontStyle)
-
-                val scopes = parseScopeField(setting.scope)
-                for (scopeStr in scopes) {
-                    val parts = scopeStr.trim().split(" ")
-                    val leaf = parts.last()
-                    val parents = if (parts.size > 1) parts.dropLast(1).reversed() else null
-
-                    allRules.add(
-                        ParsedThemeRule(
-                            scope = leaf,
-                            parentScopes = parents,
-                            index = globalIndex++,
-                            fontStyle = fontStyle,
-                            foreground = foreground,
-                            background = background
-                        )
-                    )
-                }
+            for (rule in parseTheme(raw)) {
+                allRules.add(rule.copy(index = globalIndex++))
             }
         }
 
-        // Extract default style: prefer empty-scope tokenColors entry, then colors.editor.*
-        var defaultFg = editorForeground ?: DEFAULT_BLACK
-        var defaultBg = editorBackground ?: DEFAULT_WHITE
-        var defaultFontStyle: Set<FontStyle> = emptySet()
-
-        val contentRules = mutableListOf<ParsedThemeRule>()
-        for (rule in allRules) {
-            if (rule.scope.isEmpty()) {
-                if (rule.foreground != null) defaultFg = rule.foreground
-                if (rule.background != null) defaultBg = rule.background
-                if (rule.fontStyle != null) defaultFontStyle = rule.fontStyle
-            } else {
-                contentRules.add(rule)
-            }
-        }
-
-        val sorted = contentRules.sortedWith(::compareRules)
-
-        return Theme(
-            name = themeName,
-            defaultStyle = ResolvedStyle(defaultFg, defaultBg, defaultFontStyle),
-            rules = sorted
-        )
+        return Theme.createFromParsedTheme(allRules, name = themeName)
     }
 
     private fun parseRawTheme(inputStream: InputStream): RawTheme {
@@ -108,7 +58,10 @@ public object ThemeReader {
 internal fun parseScopeField(scope: Any?): List<String> {
     return when (scope) {
         null -> listOf("")
-        is String -> scope.split(",").map { it.trim() }.filter { it.isNotEmpty() }.ifEmpty { listOf("") }
+        is String -> {
+            val trimmed = scope.trim(',')
+            trimmed.split(",").map { it.trim() }.filter { it.isNotEmpty() }.ifEmpty { listOf("") }
+        }
         is List<*> -> scope.filterIsInstance<String>()
         else -> listOf("")
     }
@@ -121,8 +74,8 @@ private const val SHIFT_RED = 24
 private const val SHIFT_GREEN = 16
 private const val SHIFT_BLUE = 8
 private const val OPAQUE_ALPHA = 0xFF000000L
-private const val DEFAULT_BLACK = 0xFF000000L
-private const val DEFAULT_WHITE = 0xFFFFFFFFL
+
+internal fun isValidHexColor(hex: String): Boolean = parseHexColor(hex) != null
 
 @Suppress("MagicNumber") // 16 = hex radix
 internal fun parseHexColor(hex: String): Long? {
@@ -143,18 +96,19 @@ internal fun parseHexColor(hex: String): Long? {
     }
 }
 
-internal fun parseFontStyle(fontStyle: String?): Set<FontStyle>? =
-    when {
-        fontStyle == null -> null
-        fontStyle.isBlank() -> emptySet()
-        else -> buildSet {
-            for (token in fontStyle.split(" ")) {
-                when (token.lowercase()) {
-                    "italic" -> add(FontStyle.ITALIC)
-                    "bold" -> add(FontStyle.BOLD)
-                    "underline" -> add(FontStyle.UNDERLINE)
-                    "strikethrough" -> add(FontStyle.STRIKETHROUGH)
-                }
-            }
+internal fun parseFontStyleMask(fontStyle: String?): FontStyleMask? {
+    if (fontStyle == null) return null
+    var bits = 0
+    for (segment in fontStyle.split(" ")) {
+        when (segment) {
+            "italic" -> bits = bits or FontStyleMask.ITALIC.bits
+            "bold" -> bits = bits or FontStyleMask.BOLD.bits
+            "underline" -> bits = bits or FontStyleMask.UNDERLINE.bits
+            "strikethrough" -> bits = bits or FontStyleMask.STRIKETHROUGH.bits
         }
     }
+    return FontStyleMask(bits)
+}
+
+internal fun parseFontStyle(fontStyle: String?): Set<FontStyle>? =
+    parseFontStyleMask(fontStyle)?.toSet()

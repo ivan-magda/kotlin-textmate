@@ -3,8 +3,13 @@ package dev.textmate.registry
 import dev.textmate.grammar.Grammar
 import dev.textmate.grammar.TokenMetadataConfig
 import dev.textmate.grammar.raw.RawGrammar
+import dev.textmate.grammar.tokenize.ScopeStack
 import dev.textmate.regex.IOnigLib
 import dev.textmate.regex.JoniOnigLib
+import dev.textmate.theme.NO_THEME_DEFAULTS
+import dev.textmate.theme.StyleAttributes
+import dev.textmate.theme.Theme
+import dev.textmate.theme.ThemeProvider
 
 /**
  * Registry for loading and caching TextMate grammars with cross-grammar include resolution.
@@ -15,13 +20,29 @@ import dev.textmate.regex.JoniOnigLib
  */
 public class Registry @JvmOverloads constructor(
     private val grammarSource: GrammarSource,
-    private val onigLib: IOnigLib = JoniOnigLib()
-) {
+    private val onigLib: IOnigLib = JoniOnigLib(),
+    theme: Theme? = null
+) : ThemeProvider {
     private val stateLock = Any()
     private val rawGrammars = LinkedHashMap<String, RawGrammar>()
     private val grammars = mutableMapOf<GrammarCacheKey, Grammar>()
     private val rawLoads = mutableMapOf<String, PendingLoad<RawGrammar?>>()
     private val grammarLoads = mutableMapOf<GrammarCacheKey, PendingLoad<Grammar?>>()
+
+    @Volatile
+    private var currentTheme: Theme? = theme
+
+    public fun setTheme(theme: Theme) {
+        currentTheme = theme
+    }
+
+    public fun getColorMap(): List<String> = currentTheme?.getColorMap().orEmpty()
+
+    override fun themeMatch(scopePath: ScopeStack): StyleAttributes? =
+        currentTheme?.themeMatch(scopePath)
+
+    override fun getDefaults(): StyleAttributes =
+        currentTheme?.getDefaults() ?: NO_THEME_DEFAULTS
 
     public fun addGrammar(rawGrammar: RawGrammar) {
         val scopeName = rawGrammar.scopeName
@@ -51,7 +72,8 @@ public class Registry @JvmOverloads constructor(
                         rawGrammars.values.filter { it.injectionSelector != null }
                     }
                 },
-                metadataConfig = metadataConfig
+                metadataConfig = metadataConfig,
+                themeProvider = this
             )
         }
     }

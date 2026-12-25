@@ -107,47 +107,6 @@ class ThemeTest {
         assertTrue(matchesParentScopes(listOf("source.kotlin"), emptyList()))
     }
 
-    // --- compareRules unit tests ---
-
-    @Test
-    fun `compareRules sorts by scope depth ascending`() {
-        val shallow = ParsedThemeRule("keyword", null, 0, null, null, null)
-        val deep = ParsedThemeRule("keyword.control", null, 1, null, null, null)
-        assertTrue(compareRules(shallow, deep) < 0)
-        assertTrue(compareRules(deep, shallow) > 0)
-    }
-
-    @Test
-    fun `compareRules same depth sorts by parent count ascending`() {
-        val noParent = ParsedThemeRule("keyword", null, 0, null, null, null)
-        val oneParent = ParsedThemeRule("keyword", listOf("source"), 1, null, null, null)
-        val twoParents = ParsedThemeRule("keyword", listOf("meta", "source"), 2, null, null, null)
-        assertTrue(compareRules(noParent, oneParent) < 0)
-        assertTrue(compareRules(oneParent, twoParents) < 0)
-    }
-
-    @Test
-    fun `compareRules same depth same parents sorts by index ascending`() {
-        val first = ParsedThemeRule("keyword", null, 0, null, null, null)
-        val second = ParsedThemeRule("keyword", null, 5, null, null, null)
-        assertTrue(compareRules(first, second) < 0)
-        assertTrue(compareRules(second, first) > 0)
-    }
-
-    @Test
-    fun `compareRules equal rules return zero`() {
-        val rule = ParsedThemeRule("keyword", null, 3, null, null, null)
-        assertEquals(0, compareRules(rule, rule))
-    }
-
-    @Test
-    fun `compareRules depth takes priority over parent count`() {
-        // deeper scope with no parents should sort after shallow scope with parents
-        val shallowWithParents = ParsedThemeRule("keyword", listOf("source", "meta"), 0, null, null, null)
-        val deepNoParents = ParsedThemeRule("keyword.control", null, 1, null, null, null)
-        assertTrue(compareRules(shallowWithParents, deepNoParents) < 0)
-    }
-
     // --- Theme.match tests with Dark+ ---
 
     @Test
@@ -266,14 +225,14 @@ class ThemeTest {
     private val defaultStyle = ResolvedStyle(0xFF000000, 0xFFFFFFFF, emptySet())
 
     private fun syntheticTheme(vararg rules: ParsedThemeRule): Theme {
-        return Theme("test", defaultStyle, rules.toList().sortedWith(::compareRules))
+        return Theme.createFromParsedTheme(rules.toList(), name = "test")
     }
 
     @Test
     fun `independent attributes compose from different stack depths`() {
         val theme = syntheticTheme(
-            ParsedThemeRule("outer", null, 0, setOf(FontStyle.BOLD), null, null),
-            ParsedThemeRule("inner", null, 1, null, 0xFF00FF00, null)
+            ParsedThemeRule("outer", null, 0, FontStyleMask.BOLD, null, null),
+            ParsedThemeRule("inner", null, 1, null, "#00FF00", null)
         )
         val style = theme.match(listOf("outer", "inner"))
         assertEquals(0xFF00FF00, style.foreground)
@@ -284,7 +243,7 @@ class ThemeTest {
     @Test
     fun `single scope list works correctly`() {
         val theme = syntheticTheme(
-            ParsedThemeRule("keyword", null, 0, null, 0xFFFF0000, null)
+            ParsedThemeRule("keyword", null, 0, null, "#FF0000", null)
         )
         val style = theme.match(listOf("keyword"))
         assertEquals(0xFFFF0000, style.foreground)
@@ -293,8 +252,8 @@ class ThemeTest {
     @Test
     fun `more specific rule overrides less specific at same depth`() {
         val theme = syntheticTheme(
-            ParsedThemeRule("keyword", null, 0, null, 0xFFFF0000, null),
-            ParsedThemeRule("keyword", listOf("source"), 1, null, 0xFF00FF00, null)
+            ParsedThemeRule("keyword", null, 0, null, "#FF0000", null),
+            ParsedThemeRule("keyword", listOf("source"), 1, null, "#00FF00", null)
         )
         // With matching parent: parent-scoped rule overrides
         val withParent = theme.match(listOf("source", "keyword"))

@@ -30,7 +30,8 @@ public final class dev/textmate/grammar/Grammar : dev/textmate/grammar/rule/IRul
 	public fun <init> (Ljava/lang/String;Ldev/textmate/grammar/raw/RawGrammar;Ldev/textmate/regex/IOnigLib;Lkotlin/jvm/functions/Function1;)V
 	public fun <init> (Ljava/lang/String;Ldev/textmate/grammar/raw/RawGrammar;Ldev/textmate/regex/IOnigLib;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;)V
 	public fun <init> (Ljava/lang/String;Ldev/textmate/grammar/raw/RawGrammar;Ldev/textmate/regex/IOnigLib;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Ldev/textmate/grammar/TokenMetadataConfig;)V
-	public synthetic fun <init> (Ljava/lang/String;Ldev/textmate/grammar/raw/RawGrammar;Ldev/textmate/regex/IOnigLib;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Ldev/textmate/grammar/TokenMetadataConfig;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Ldev/textmate/grammar/raw/RawGrammar;Ldev/textmate/regex/IOnigLib;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Ldev/textmate/grammar/TokenMetadataConfig;Ldev/textmate/theme/ThemeProvider;)V
+	public synthetic fun <init> (Ljava/lang/String;Ldev/textmate/grammar/raw/RawGrammar;Ldev/textmate/regex/IOnigLib;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Ldev/textmate/grammar/TokenMetadataConfig;Ldev/textmate/theme/ThemeProvider;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun createOnigScanner (Ljava/util/List;)Ldev/textmate/regex/OnigScanner;
 	public fun createOnigString (Ljava/lang/String;)Ldev/textmate/regex/OnigString;
 	public fun getCachedRuleId-boKtvyc (Ldev/textmate/grammar/raw/RawRule;)Ldev/textmate/grammar/rule/RuleId;
@@ -429,14 +430,28 @@ public abstract interface class dev/textmate/registry/GrammarSource {
 	public abstract fun loadRawGrammar (Ljava/lang/String;)Ldev/textmate/grammar/raw/RawGrammar;
 }
 
-public final class dev/textmate/registry/Registry {
+public final class dev/textmate/registry/Registry : dev/textmate/theme/ThemeProvider {
 	public fun <init> (Ldev/textmate/registry/GrammarSource;)V
 	public fun <init> (Ldev/textmate/registry/GrammarSource;Ldev/textmate/regex/IOnigLib;)V
-	public synthetic fun <init> (Ldev/textmate/registry/GrammarSource;Ldev/textmate/regex/IOnigLib;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ldev/textmate/registry/GrammarSource;Ldev/textmate/regex/IOnigLib;Ldev/textmate/theme/Theme;)V
+	public synthetic fun <init> (Ldev/textmate/registry/GrammarSource;Ldev/textmate/regex/IOnigLib;Ldev/textmate/theme/Theme;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun addGrammar (Ldev/textmate/grammar/raw/RawGrammar;)V
+	public final fun getColorMap ()Ljava/util/List;
+	public fun getDefaults ()Ldev/textmate/theme/StyleAttributes;
 	public final fun loadGrammar (Ljava/lang/String;)Ldev/textmate/grammar/Grammar;
 	public final fun loadGrammar (Ljava/lang/String;Ldev/textmate/grammar/TokenMetadataConfig;)Ldev/textmate/grammar/Grammar;
 	public static synthetic fun loadGrammar$default (Ldev/textmate/registry/Registry;Ljava/lang/String;Ldev/textmate/grammar/TokenMetadataConfig;ILjava/lang/Object;)Ldev/textmate/grammar/Grammar;
+	public final fun setTheme (Ldev/textmate/theme/Theme;)V
+	public fun themeMatch (Ldev/textmate/grammar/tokenize/ScopeStack;)Ldev/textmate/theme/StyleAttributes;
+}
+
+public final class dev/textmate/theme/ColorMap {
+	public fun <init> ()V
+	public fun <init> (Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getColor (I)Ljava/lang/String;
+	public final fun getColorMap ()Ljava/util/List;
+	public final fun getId (Ljava/lang/String;)I
 }
 
 public final class dev/textmate/theme/FontStyle : java/lang/Enum {
@@ -475,6 +490,82 @@ public final class dev/textmate/theme/FontStyleMask$Companion {
 	public final fun getUNDERLINE-hXHxOWU ()I
 }
 
+public final class dev/textmate/theme/ParsedThemeRule {
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;ILdev/textmate/theme/FontStyleMask;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()I
+	public final fun component4-alX4u8M ()Ldev/textmate/theme/FontStyleMask;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Ljava/lang/String;
+	public final fun copy-HEnn37U (Ljava/lang/String;Ljava/util/List;ILdev/textmate/theme/FontStyleMask;Ljava/lang/String;Ljava/lang/String;)Ldev/textmate/theme/ParsedThemeRule;
+	public static synthetic fun copy-HEnn37U$default (Ldev/textmate/theme/ParsedThemeRule;Ljava/lang/String;Ljava/util/List;ILdev/textmate/theme/FontStyleMask;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/textmate/theme/ParsedThemeRule;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBackground ()Ljava/lang/String;
+	public final fun getFontStyle-alX4u8M ()Ldev/textmate/theme/FontStyleMask;
+	public final fun getForeground ()Ljava/lang/String;
+	public final fun getIndex ()I
+	public final fun getParentScopes ()Ljava/util/List;
+	public final fun getScope ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/textmate/theme/RawTheme {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/Map;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/util/List;
+	public final fun component4 ()Ljava/util/List;
+	public final fun component5 ()Ljava/util/Map;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/Map;)Ldev/textmate/theme/RawTheme;
+	public static synthetic fun copy$default (Ldev/textmate/theme/RawTheme;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/Map;ILjava/lang/Object;)Ldev/textmate/theme/RawTheme;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getColors ()Ljava/util/Map;
+	public final fun getInclude ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getSettings ()Ljava/util/List;
+	public final fun getTokenColors ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/textmate/theme/RawThemeSetting {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;Ljava/lang/Object;Ldev/textmate/theme/RawThemeStyle;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Object;Ldev/textmate/theme/RawThemeStyle;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/Object;
+	public final fun component3 ()Ldev/textmate/theme/RawThemeStyle;
+	public final fun copy (Ljava/lang/String;Ljava/lang/Object;Ldev/textmate/theme/RawThemeStyle;)Ldev/textmate/theme/RawThemeSetting;
+	public static synthetic fun copy$default (Ldev/textmate/theme/RawThemeSetting;Ljava/lang/String;Ljava/lang/Object;Ldev/textmate/theme/RawThemeStyle;ILjava/lang/Object;)Ldev/textmate/theme/RawThemeSetting;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getName ()Ljava/lang/String;
+	public final fun getScope ()Ljava/lang/Object;
+	public final fun getSettings ()Ldev/textmate/theme/RawThemeStyle;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/textmate/theme/RawThemeStyle {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ldev/textmate/theme/RawThemeStyle;
+	public static synthetic fun copy$default (Ldev/textmate/theme/RawThemeStyle;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/textmate/theme/RawThemeStyle;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBackground ()Ljava/lang/String;
+	public final fun getFontStyle ()Ljava/lang/String;
+	public final fun getForeground ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class dev/textmate/theme/ResolvedStyle {
 	public fun <init> (JJLjava/util/Set;)V
 	public final fun component1 ()J
@@ -490,10 +581,43 @@ public final class dev/textmate/theme/ResolvedStyle {
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class dev/textmate/theme/Theme {
+public final class dev/textmate/theme/StyleAttributes {
+	public synthetic fun <init> (Ldev/textmate/theme/FontStyleMask;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-alX4u8M ()Ldev/textmate/theme/FontStyleMask;
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun copy-oE4RsxY (Ldev/textmate/theme/FontStyleMask;II)Ldev/textmate/theme/StyleAttributes;
+	public static synthetic fun copy-oE4RsxY$default (Ldev/textmate/theme/StyleAttributes;Ldev/textmate/theme/FontStyleMask;IIILjava/lang/Object;)Ldev/textmate/theme/StyleAttributes;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBackgroundId ()I
+	public final fun getFontStyle-alX4u8M ()Ldev/textmate/theme/FontStyleMask;
+	public final fun getForegroundId ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/textmate/theme/Theme : dev/textmate/theme/ThemeProvider {
+	public static final field Companion Ldev/textmate/theme/Theme$Companion;
+	public final fun getColor (I)Ljava/lang/String;
+	public final fun getColorMap ()Ljava/util/List;
 	public final fun getDefaultStyle ()Ldev/textmate/theme/ResolvedStyle;
+	public fun getDefaults ()Ldev/textmate/theme/StyleAttributes;
 	public final fun getName ()Ljava/lang/String;
+	public final fun match (Ldev/textmate/grammar/tokenize/ScopeStack;)Ldev/textmate/theme/StyleAttributes;
 	public final fun match (Ljava/util/List;)Ldev/textmate/theme/ResolvedStyle;
+	public fun themeMatch (Ldev/textmate/grammar/tokenize/ScopeStack;)Ldev/textmate/theme/StyleAttributes;
+}
+
+public final class dev/textmate/theme/Theme$Companion {
+	public final fun createFromParsedTheme (Ljava/util/List;Ljava/util/List;Ljava/lang/String;)Ldev/textmate/theme/Theme;
+	public static synthetic fun createFromParsedTheme$default (Ldev/textmate/theme/Theme$Companion;Ljava/util/List;Ljava/util/List;Ljava/lang/String;ILjava/lang/Object;)Ldev/textmate/theme/Theme;
+	public final fun createFromRawTheme (Ldev/textmate/theme/RawTheme;Ljava/util/List;)Ldev/textmate/theme/Theme;
+	public static synthetic fun createFromRawTheme$default (Ldev/textmate/theme/Theme$Companion;Ldev/textmate/theme/RawTheme;Ljava/util/List;ILjava/lang/Object;)Ldev/textmate/theme/Theme;
+}
+
+public abstract interface class dev/textmate/theme/ThemeProvider {
+	public abstract fun getDefaults ()Ldev/textmate/theme/StyleAttributes;
+	public abstract fun themeMatch (Ldev/textmate/grammar/tokenize/ScopeStack;)Ldev/textmate/theme/StyleAttributes;
 }
 
 public final class dev/textmate/theme/ThemeReader {

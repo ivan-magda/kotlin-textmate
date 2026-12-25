@@ -22,6 +22,8 @@ import dev.textmate.regex.IOnigLib
 import dev.textmate.regex.OnigScanner
 import dev.textmate.regex.OnigString
 import dev.textmate.registry.PendingLoad
+import dev.textmate.theme.NoThemeProvider
+import dev.textmate.theme.ThemeProvider
 import java.util.*
 import kotlin.time.Duration
 
@@ -39,7 +41,8 @@ public class Grammar @JvmOverloads constructor(
     private val onigLib: IOnigLib,
     private val grammarLookup: ((String) -> RawGrammar?)? = null,
     private val injectionLookup: (() -> List<RawGrammar>)? = null,
-    metadataConfig: TokenMetadataConfig = TokenMetadataConfig()
+    metadataConfig: TokenMetadataConfig = TokenMetadataConfig(),
+    themeProvider: ThemeProvider? = null
 ) : IRuleFactoryHelper, IRuleRegistryOnigLib {
 
     /** Root scope name of this grammar, matching its registry lookup key. */
@@ -52,6 +55,8 @@ public class Grammar @JvmOverloads constructor(
     public val fileTypes: List<String> = rawGrammar.fileTypes?.let { types ->
         java.util.Collections.unmodifiableList(types.toList())
     }.orEmpty()
+
+    internal val themeProvider: ThemeProvider = themeProvider ?: NoThemeProvider
 
     private val basicScopeAttributesProvider = BasicScopeAttributesProvider(
         metadataConfig.initialLanguageId,
@@ -311,9 +316,13 @@ public class Grammar @JvmOverloads constructor(
             val rootScopeName = rootRule?.getName(null, null) ?: rootScopeName
 
             val defaultAttributes = basicScopeAttributesProvider.getDefaultAttributes()
+            val defaultStyle = themeProvider.getDefaults()
             val initialMetadata = EncodedTokenAttributes.EMPTY.with(
                 languageId = defaultAttributes.languageId,
-                tokenType = defaultAttributes.tokenType
+                tokenType = defaultAttributes.tokenType,
+                fontStyle = defaultStyle.fontStyle,
+                foreground = defaultStyle.foregroundId,
+                background = defaultStyle.backgroundId
             )
             val scopeList = AttributedScopeStack.createRootAndLookUpScopeName(
                 rootScopeName,
