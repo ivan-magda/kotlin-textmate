@@ -275,6 +275,29 @@ public class Grammar @JvmOverloads constructor(
         prevState: StateStack?,
         startDeadline: () -> Deadline?
     ): TokenizeLineResult {
+        val run = tokenize(lineText, prevState, emitBinaryTokens = false, startDeadline = startDeadline)
+        return TokenizeLineResult(
+            tokens = run.lineTokens.getResult(run.ruleStack, run.lineLength),
+            ruleStack = run.ruleStack,
+            stoppedEarly = run.stoppedEarly
+        )
+    }
+
+    @JvmOverloads
+    public fun tokenizeLine2(lineText: String, prevState: StateStack? = null): TokenizeLineResult2 {
+        val run = tokenize(lineText, prevState, emitBinaryTokens = true, startDeadline = { null })
+        return TokenizeLineResult2(
+            tokens = run.lineTokens.getBinaryResult(run.ruleStack, run.lineLength),
+            ruleStack = run.ruleStack
+        )
+    }
+
+    private fun tokenize(
+        lineText: String,
+        prevState: StateStack?,
+        emitBinaryTokens: Boolean,
+        startDeadline: () -> Deadline?
+    ): TokenizationRun {
         val prepared = ensurePrepared()
         val rootId = prepared.rootId
 
@@ -318,7 +341,7 @@ public class Grammar @JvmOverloads constructor(
         val onigLineText = createOnigString(lineWithNewline)
         val lineLength = onigLineText.content.length
 
-        val lineTokens = LineTokens(tokenTypeMatchers)
+        val lineTokens = LineTokens(emitBinaryTokens, lineText, tokenTypeMatchers)
         val result = tokenizeString(
             grammar = this,
             lineText = onigLineText,
@@ -330,14 +353,20 @@ public class Grammar @JvmOverloads constructor(
             deadline = startDeadline()
         )
 
-        val tokens = lineTokens.getResult(result.stack, lineLength)
-
-        return TokenizeLineResult(
-            tokens = tokens,
+        return TokenizationRun(
+            lineTokens = lineTokens,
             ruleStack = result.stack,
+            lineLength = lineLength,
             stoppedEarly = result.stoppedEarly
         )
     }
+
+    private data class TokenizationRun(
+        val lineTokens: LineTokens,
+        val ruleStack: StateStackImpl,
+        val lineLength: Int,
+        val stoppedEarly: Boolean
+    )
 
     private class PreparedGrammar(
         val rootId: RuleId,
