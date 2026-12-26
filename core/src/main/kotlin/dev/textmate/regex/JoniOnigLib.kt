@@ -8,10 +8,11 @@ import org.joni.Region
 import org.joni.Syntax
 import org.joni.WarnCallback
 import org.joni.exception.JOniException
+import java.util.concurrent.ConcurrentHashMap
 
 public class JoniOnigLib : IOnigLib {
 
-    private val _sentinelPatterns = mutableSetOf<String>()
+    private val _sentinelPatterns: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     /** Number of unique regex patterns that fell back to the never-matching sentinel. */
     internal val sentinelPatternCount: Int get() = _sentinelPatterns.size

@@ -20,11 +20,12 @@ public interface StateStack {
  * Each element represents a "pushed" state during tokenization —
  * a rule that was entered (begin matched) and not yet exited (end not yet matched).
  */
+@Suppress("LongParameterList")
 public class StateStackImpl(
     public val parent: StateStackImpl?,
     private val ruleId: RuleId,
-    enterPos: Int,
-    anchorPos: Int,
+    private val enterPos: Int,
+    private val anchorPos: Int,
     public val beginRuleCapturedEOL: Boolean,
     public val endRule: String?,
     public val nameScopesList: AttributedScopeStack?,
@@ -33,10 +34,6 @@ public class StateStackImpl(
 
     override val depth: Int =
         if (parent != null) parent.depth + 1 else 1
-
-    // Transient: reset to -1 between lines, not part of equality
-    private var _enterPos: Int = enterPos
-    private var _anchorPos: Int = anchorPos
 
     public companion object {
         public val NULL: StateStackImpl = StateStackImpl(
@@ -94,18 +91,45 @@ public class StateStackImpl(
 
     public fun safePop(): StateStackImpl = parent ?: this
 
-    public fun reset() {
-        var el: StateStackImpl? = this
-        while (el != null) {
-            el._enterPos = -1
-            el._anchorPos = -1
-            el = el.parent
+    internal fun resetForLine(): StateStackImpl {
+        if (this === NULL) return this
+
+        val frames = ArrayList<StateStackImpl>()
+        var current: StateStackImpl? = this
+        while (current != null) {
+            frames.add(current)
+            current = current.parent
         }
+
+        var rebuilt: StateStackImpl? = null
+        for (index in frames.lastIndex downTo 0) {
+            val frame = frames[index]
+            if (frame === NULL) {
+                rebuilt = NULL
+            } else {
+                val targetParent = rebuilt
+                rebuilt = if (frame.parent === targetParent && frame.enterPos == -1 && frame.anchorPos == -1) {
+                    frame
+                } else {
+                    StateStackImpl(
+                        parent = targetParent,
+                        ruleId = frame.ruleId,
+                        enterPos = -1,
+                        anchorPos = -1,
+                        beginRuleCapturedEOL = frame.beginRuleCapturedEOL,
+                        endRule = frame.endRule,
+                        nameScopesList = frame.nameScopesList,
+                        contentNameScopesList = frame.contentNameScopesList
+                    )
+                }
+            }
+        }
+        return requireNotNull(rebuilt)
     }
 
-    public fun getEnterPos(): Int = _enterPos
+    public fun getEnterPos(): Int = enterPos
 
-    public fun getAnchorPos(): Int = _anchorPos
+    public fun getAnchorPos(): Int = anchorPos
 
     public fun getRule(grammar: IRuleRegistry): Rule? {
         return grammar.getRule(ruleId)
@@ -116,8 +140,8 @@ public class StateStackImpl(
         val p = parent ?: return StateStackImpl(
             parent = null,
             ruleId = ruleId,
-            enterPos = _enterPos,
-            anchorPos = _anchorPos,
+            enterPos = enterPos,
+            anchorPos = anchorPos,
             beginRuleCapturedEOL = beginRuleCapturedEOL,
             endRule = endRule,
             nameScopesList = nameScopesList,
@@ -125,8 +149,8 @@ public class StateStackImpl(
         )
         return p.push(
             ruleId = ruleId,
-            enterPos = _enterPos,
-            anchorPos = _anchorPos,
+            enterPos = enterPos,
+            anchorPos = anchorPos,
             beginRuleCapturedEOL = beginRuleCapturedEOL,
             endRule = endRule,
             nameScopesList = nameScopesList,
@@ -139,8 +163,8 @@ public class StateStackImpl(
         return StateStackImpl(
             parent = parent,
             ruleId = ruleId,
-            enterPos = _enterPos,
-            anchorPos = _anchorPos,
+            enterPos = enterPos,
+            anchorPos = anchorPos,
             beginRuleCapturedEOL = beginRuleCapturedEOL,
             endRule = endRule,
             nameScopesList = nameScopesList,
@@ -151,7 +175,7 @@ public class StateStackImpl(
     /** Used to detect endless loops during tokenization. */
     public fun hasSameRuleAs(other: StateStackImpl): Boolean {
         var el: StateStackImpl? = this
-        while (el != null && el._enterPos == other._enterPos) {
+        while (el != null && el.enterPos == other.enterPos) {
             if (el.ruleId == other.ruleId) return true
             el = el.parent
         }

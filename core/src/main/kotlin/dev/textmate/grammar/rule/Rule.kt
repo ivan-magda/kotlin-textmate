@@ -69,6 +69,8 @@ public class MatchRule internal constructor(
 ) : Rule(id, name, null) {
 
     private val _match = RegExpSource(match, id)
+
+    @Volatile
     private var _cachedCompiledPatterns: RegExpSourceList? = null
 
     override fun collectPatterns(grammar: IRuleRegistry, out: RegExpSourceList) {
@@ -91,10 +93,17 @@ public class MatchRule internal constructor(
     private fun getCachedCompiledPatterns(grammar: IRuleRegistryOnigLib): RegExpSourceList {
         val cached = _cachedCompiledPatterns
         if (cached != null) return cached
-        val result = RegExpSourceList()
-        collectPatterns(grammar, result)
-        _cachedCompiledPatterns = result
-        return result
+        return synchronized(this) {
+            val doubleChecked = _cachedCompiledPatterns
+            if (doubleChecked != null) {
+                doubleChecked
+            } else {
+                val result = RegExpSourceList()
+                collectPatterns(grammar, result)
+                _cachedCompiledPatterns = result
+                result
+            }
+        }
     }
 }
 
@@ -107,6 +116,8 @@ public class IncludeOnlyRule internal constructor(
 
     public val patterns: List<RuleId> = patterns.patterns
     public val hasMissingPatterns: Boolean = patterns.hasMissingPatterns
+
+    @Volatile
     private var _cachedCompiledPatterns: RegExpSourceList? = null
 
     override fun collectPatterns(grammar: IRuleRegistry, out: RegExpSourceList) {
@@ -132,10 +143,17 @@ public class IncludeOnlyRule internal constructor(
     private fun getCachedCompiledPatterns(grammar: IRuleRegistryOnigLib): RegExpSourceList {
         val cached = _cachedCompiledPatterns
         if (cached != null) return cached
-        val result = RegExpSourceList()
-        collectPatterns(grammar, result)
-        _cachedCompiledPatterns = result
-        return result
+        return synchronized(this) {
+            val doubleChecked = _cachedCompiledPatterns
+            if (doubleChecked != null) {
+                doubleChecked
+            } else {
+                val result = RegExpSourceList()
+                collectPatterns(grammar, result)
+                _cachedCompiledPatterns = result
+                result
+            }
+        }
     }
 }
 
@@ -156,6 +174,8 @@ public class BeginEndRule internal constructor(
     public val endHasBackReferences: Boolean = _end.hasBackReferences
     public val patterns: List<RuleId> = patterns.patterns
     public val hasMissingPatterns: Boolean = patterns.hasMissingPatterns
+
+    @Volatile
     private var _cachedCompiledPatterns: RegExpSourceList? = null
 
     public fun getEndWithResolvedBackReferences(lineText: String, captureIndices: List<CaptureIndex>): String {
@@ -167,7 +187,16 @@ public class BeginEndRule internal constructor(
     }
 
     override fun compile(grammar: IRuleRegistryOnigLib, endRegexSource: String?): CompiledRule {
-        return getCachedCompiledPatterns(grammar, endRegexSource).compile(grammar)
+        val compiledPatterns = getCachedCompiledPatterns(grammar)
+        return if (_end.hasBackReferences && endRegexSource != null) {
+            compiledPatterns.compileWithSource(
+                onigLib = grammar,
+                index = endPatternIndex(compiledPatterns),
+                newSource = endRegexSource
+            )
+        } else {
+            compiledPatterns.compile(grammar)
+        }
     }
 
     override fun compileAG(
@@ -176,30 +205,41 @@ public class BeginEndRule internal constructor(
         allowA: Boolean,
         allowG: Boolean
     ): CompiledRule {
-        return getCachedCompiledPatterns(grammar, endRegexSource).compileAG(grammar, allowA, allowG)
+        val compiledPatterns = getCachedCompiledPatterns(grammar)
+        return if (_end.hasBackReferences && endRegexSource != null) {
+            compiledPatterns.compileAGWithSource(
+                onigLib = grammar,
+                index = endPatternIndex(compiledPatterns),
+                newSource = endRegexSource,
+                allowA = allowA,
+                allowG = allowG
+            )
+        } else {
+            compiledPatterns.compileAG(grammar, allowA, allowG)
+        }
     }
 
-    private fun getCachedCompiledPatterns(grammar: IRuleRegistryOnigLib, endRegexSource: String?): RegExpSourceList {
+    private fun endPatternIndex(compiledPatterns: RegExpSourceList): Int =
+        if (applyEndPatternLast) compiledPatterns.length() - 1 else 0
+
+    private fun getCachedCompiledPatterns(grammar: IRuleRegistryOnigLib): RegExpSourceList {
         val cached = _cachedCompiledPatterns
-        val result = if (cached != null) {
-            cached
-        } else {
-            val list = RegExpSourceList()
-            for (patternId in patterns) {
-                grammar.getRule(patternId)?.collectPatterns(grammar, list)
+        if (cached != null) return cached
+        return synchronized(this) {
+            val doubleChecked = _cachedCompiledPatterns
+            if (doubleChecked != null) {
+                doubleChecked
+            } else {
+                val list = RegExpSourceList(isDynamic = _end.hasBackReferences)
+                for (patternId in patterns) {
+                    grammar.getRule(patternId)?.collectPatterns(grammar, list)
+                }
+                val endPattern = if (_end.hasBackReferences) _end.clone() else _end
+                if (applyEndPatternLast) list.push(endPattern) else list.unshift(endPattern)
+                _cachedCompiledPatterns = list
+                list
             }
-            val endPattern = if (_end.hasBackReferences) _end.clone() else _end
-            if (applyEndPatternLast) list.push(endPattern) else list.unshift(endPattern)
-            _cachedCompiledPatterns = list
-            list
         }
-
-        if (_end.hasBackReferences && endRegexSource != null) {
-            val index = if (applyEndPatternLast) result.length() - 1 else 0
-            result.setSource(index, endRegexSource)
-        }
-
-        return result
     }
 }
 
@@ -219,7 +259,11 @@ public class BeginWhileRule internal constructor(
     public val whileHasBackReferences: Boolean = _while.hasBackReferences
     public val patterns: List<RuleId> = patterns.patterns
     public val hasMissingPatterns: Boolean = patterns.hasMissingPatterns
+
+    @Volatile
     private var _cachedCompiledPatterns: RegExpSourceList? = null
+
+    @Volatile
     private var _cachedCompiledWhilePatterns: RegExpSourceList? = null
 
     public fun getWhileWithResolvedBackReferences(lineText: String, captureIndices: List<CaptureIndex>): String {
@@ -246,12 +290,19 @@ public class BeginWhileRule internal constructor(
     private fun getCachedCompiledPatterns(grammar: IRuleRegistryOnigLib): RegExpSourceList {
         val cached = _cachedCompiledPatterns
         if (cached != null) return cached
-        val result = RegExpSourceList()
-        for (patternId in patterns) {
-            grammar.getRule(patternId)?.collectPatterns(grammar, result)
+        return synchronized(this) {
+            val doubleChecked = _cachedCompiledPatterns
+            if (doubleChecked != null) {
+                doubleChecked
+            } else {
+                val result = RegExpSourceList()
+                for (patternId in patterns) {
+                    grammar.getRule(patternId)?.collectPatterns(grammar, result)
+                }
+                _cachedCompiledPatterns = result
+                result
+            }
         }
-        _cachedCompiledPatterns = result
-        return result
     }
 
     public fun compileWhileAG(
@@ -260,26 +311,33 @@ public class BeginWhileRule internal constructor(
         allowA: Boolean,
         allowG: Boolean
     ): CompiledRule {
-        return getCachedCompiledWhilePatterns(endRegexSource).compileAG(grammar, allowA, allowG)
+        val compiledPatterns = getCachedCompiledWhilePatterns()
+        return if (_while.hasBackReferences) {
+            compiledPatterns.compileAGWithSource(
+                onigLib = grammar,
+                index = 0,
+                newSource = endRegexSource ?: "\uFFFF",
+                allowA = allowA,
+                allowG = allowG
+            )
+        } else {
+            compiledPatterns.compileAG(grammar, allowA, allowG)
+        }
     }
 
-    private fun getCachedCompiledWhilePatterns(
-        endRegexSource: String?
-    ): RegExpSourceList {
+    private fun getCachedCompiledWhilePatterns(): RegExpSourceList {
         val cached = _cachedCompiledWhilePatterns
-        val result = if (cached != null) {
-            cached
-        } else {
-            val list = RegExpSourceList()
-            list.push(if (_while.hasBackReferences) _while.clone() else _while)
-            _cachedCompiledWhilePatterns = list
-            list
+        if (cached != null) return cached
+        return synchronized(this) {
+            val doubleChecked = _cachedCompiledWhilePatterns
+            if (doubleChecked != null) {
+                doubleChecked
+            } else {
+                val list = RegExpSourceList(isDynamic = _while.hasBackReferences)
+                list.push(if (_while.hasBackReferences) _while.clone() else _while)
+                _cachedCompiledWhilePatterns = list
+                list
+            }
         }
-
-        if (_while.hasBackReferences) {
-            result.setSource(0, endRegexSource ?: "\uFFFF")
-        }
-
-        return result
     }
 }

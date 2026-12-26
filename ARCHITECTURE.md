@@ -139,23 +139,24 @@ Rules are sorted least-specific first (by scope depth, parent scope count, then 
 
 ## Thread safety
 
-No part of the codebase uses synchronization. This is by design — vscode-textmate is single-threaded (JavaScript), and the port preserves that assumption.
+vscode-textmate is single-threaded (JavaScript), so synchronization and immutable snapshots are port-specific additions. `Registry`, `Grammar`, and `StateStack` are designed to be shared across threads without creating one grammar per thread.
 
 **Safe to share across threads:**
 
+- `Registry` — concurrent `loadGrammar` calls for the same scope share one result; `addGrammar` invalidates cached entries for that scope. `GrammarSource` and cross-grammar lookups are invoked without holding a registry lock, so a loader that tokenizes an already loaded grammar cannot deadlock with that grammar's preparation.
+- `Grammar` — rule preparation (root compilation, external grammar and injection lookup) runs once lazily under a lock and is published as an immutable snapshot. Tokenization reads only that snapshot. Rule regex caches use safe publication; rules whose end/while pattern depends on backreferences synchronize source updates and compilation per rule.
+- `StateStack`, `StateStackImpl` — immutable linked lists. `resetForLine()` returns a stack with transient positions cleared without mutating shared frames; `clone()` returns `this` because the stack is immutable. The same `prevState` can be reused concurrently for different tokenizations.
 - `Theme` — fully immutable after construction
 - `ScopeStack`, `AttributedScopeStack` — immutable linked lists
+- `CompiledRule`, `JoniOnigScanner` — no mutable state during matching
 - `OnigString` — effectively immutable (`byteToCharOffsets` is `lazy` with synchronized default)
-- `JoniOnigScanner` instances — no mutable state after construction
+- `JoniOnigLib` — stateless apart from a thread-safe sentinel-pattern set
 
-**Not safe to share:**
+**Concurrency boundaries:**
 
-- `Grammar` — mutable rule registry (`_ruleId2desc`), lazy compilation state. Do not call `tokenizeLine()` concurrently on the same `Grammar` instance.
-- `StateStackImpl` — `reset()` mutates `_enterPos`/`_anchorPos` on shared ancestor frames.
-- Rule objects — lazy-cached `_cachedCompiledPatterns` with unsynchronized check-then-act. `BeginEndRule` mutates cached `RegExpSourceList` via `setSource()` when resolving end-pattern backreferences.
-- `JoniOnigLib._sentinelPatterns` — unsynchronized `MutableSet`.
-
-**For Android:** Create one `Grammar` per thread/coroutine, or serialize access to a shared instance. `Theme` can be shared freely.
+- Each tokenization session owns its own `StateStack`, `LineTokens`, and token list. Do not mutate or share an in-progress token list between threads.
+- Custom `IOnigLib`, `GrammarSource`, and scanner implementations are called without registry locks during loading and tokenization and must be thread-safe if shared.
+- Waiting for an in-flight grammar load happens outside registry locks; `Grammar` preparation only acquires its own preparation lock and calls registry lookups through lock-free concurrent maps.
 
 ## Retrospective
 
