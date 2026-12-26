@@ -1,6 +1,7 @@
 package dev.textmate.grammar.tokenize
 
 import dev.textmate.grammar.StandardTokenType
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Metadata contributed by a single scope name.
@@ -25,7 +26,7 @@ internal class BasicScopeAttributesProvider(
     private val defaultAttributes = BasicScopeAttributes(initialLanguageId, tokenType = null)
     private val embeddedLanguageScopes: List<Map.Entry<String, Int>> =
         embeddedLanguages.entries.sortedByDescending { it.key.length }
-    private val cache = HashMap<String, BasicScopeAttributes>()
+    private val cache = ConcurrentHashMap<String, BasicScopeAttributes>()
 
     fun getDefaultAttributes(): BasicScopeAttributes = defaultAttributes
 
@@ -33,7 +34,7 @@ internal class BasicScopeAttributesProvider(
         if (scopeName == null) {
             return BasicScopeAttributes(languageId = 0, tokenType = StandardTokenType.OTHER)
         }
-        return cache.getOrPut(scopeName) {
+        return cache.computeIfAbsent(scopeName) {
             BasicScopeAttributes(
                 languageId = scopeToLanguage(scopeName),
                 tokenType = toStandardTokenType(scopeName)

@@ -1,16 +1,12 @@
 package dev.textmate.grammar.tokenize
 
-import dev.textmate.grammar.EncodedTokenAttributes
 import dev.textmate.grammar.Token
-import dev.textmate.grammar.TokenTypeMatcher
 
 /**
  * Accumulates tokens during tokenization (non-binary path).
  * Port of the non-binary path of `LineTokens` from vscode-textmate `grammar.ts`.
  */
-internal class LineTokens(
-    private val tokenTypeMatchers: List<TokenTypeMatcher> = emptyList()
-) {
+internal class LineTokens {
 
     private val _tokens = mutableListOf<Token>()
     private var _lastTokenEndIndex = 0
@@ -25,19 +21,12 @@ internal class LineTokens(
         }
 
         val scopes = scopesList?.getScopeNames().orEmpty()
-        var metadata = scopesList?.tokenAttributes ?: EncodedTokenAttributes.EMPTY
-        for (tokenTypeMatcher in tokenTypeMatchers) {
-            if (tokenTypeMatcher.matcher(scopes)) {
-                metadata = metadata.with(tokenType = tokenTypeMatcher.type)
-            }
-        }
 
         _tokens.add(
             Token(
                 startIndex = _lastTokenEndIndex,
                 endIndex = endIndex,
-                scopes = scopes,
-                metadata = metadata
+                scopes = scopes
             )
         )
 

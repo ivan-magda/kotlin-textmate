@@ -1,44 +1,21 @@
 package dev.textmate.grammar.tokenize
 
-import dev.textmate.grammar.EncodedTokenAttributes
-import dev.textmate.grammar.Grammar
-
 /**
  * Linked list of scope names with token attributes.
  * Port of `AttributedScopeStack` from vscode-textmate `grammar.ts`.
  *
- * Carries language and token-type metadata resolved while scopes are pushed.
- * Theme styles are resolved externally via [dev.textmate.theme.Theme.match].
+ * Tracks scope names only — theme resolution is done externally via [dev.textmate.theme.Theme.match].
  */
 public class AttributedScopeStack private constructor(
     public val parent: AttributedScopeStack?,
     public val scopePath: ScopeStack,
-    public val tokenAttributes: EncodedTokenAttributes
+    public val tokenAttributes: Int
 ) {
     public val scopeName: String get() = scopePath.scopeName
 
     public companion object {
-        public fun createRoot(scopeName: String, tokenAttributes: EncodedTokenAttributes): AttributedScopeStack {
+        public fun createRoot(scopeName: String, tokenAttributes: Int): AttributedScopeStack {
             return AttributedScopeStack(null, ScopeStack(null, scopeName), tokenAttributes)
-        }
-
-        public fun createRootAndLookUpScopeName(
-            scopeName: String,
-            tokenAttributes: EncodedTokenAttributes,
-            grammar: Grammar
-        ): AttributedScopeStack {
-            val resolved = mergeAttributes(tokenAttributes, grammar.getBasicScopeAttributes(scopeName))
-            return AttributedScopeStack(null, ScopeStack(null, scopeName), resolved)
-        }
-
-        internal fun mergeAttributes(
-            existingTokenAttributes: EncodedTokenAttributes,
-            basicScopeAttributes: BasicScopeAttributes
-        ): EncodedTokenAttributes {
-            return existingTokenAttributes.with(
-                languageId = basicScopeAttributes.languageId.takeIf { it != 0 },
-                tokenType = basicScopeAttributes.tokenType
-            )
         }
 
         public fun equals(a: AttributedScopeStack?, b: AttributedScopeStack?): Boolean {
@@ -73,37 +50,31 @@ public class AttributedScopeStack private constructor(
     }
 
     /**
-     * Pushes a scope path onto this stack, resolving metadata through [grammar].
+     * Push a scope path onto this stack.
      * [scopePath] may be null (returns this), a single scope, or space-separated scopes.
+     * [grammar] is unused — kept for API compatibility with vscode-textmate.
      */
-    public fun pushAttributed(scopePath: String?, grammar: Grammar): AttributedScopeStack {
-        return pushAttributed(scopePath) { grammar.getBasicScopeAttributes(it) }
-    }
+    public fun pushAttributed(scopePath: String?, grammar: Any?): AttributedScopeStack {
+        if (scopePath == null) return this
 
-    internal fun pushAttributed(
-        scopePath: String?,
-        getBasicScopeAttributes: (String) -> BasicScopeAttributes
-    ): AttributedScopeStack {
-        return when {
-            scopePath == null -> this
-            !scopePath.contains(' ') -> pushSingle(scopePath, getBasicScopeAttributes)
-            else -> {
-                var result = this
-                for (scope in scopePath.split(' ')) {
-                    result = result.pushSingle(scope, getBasicScopeAttributes)
-                }
-                result
-            }
+        if (!scopePath.contains(' ')) {
+            return pushSingle(scopePath)
         }
+
+        val scopes = scopePath.split(' ')
+        var result = this
+
+        for (scope in scopes) {
+            result = result.pushSingle(scope)
+        }
+
+        return result
     }
 
-    private fun pushSingle(
-        scopeName: String,
-        getBasicScopeAttributes: (String) -> BasicScopeAttributes
-    ): AttributedScopeStack {
+    private fun pushSingle(scopeName: String): AttributedScopeStack {
         val newPath = this.scopePath.push(scopeName)
-        val metadata = mergeAttributes(tokenAttributes, getBasicScopeAttributes(scopeName))
-        return AttributedScopeStack(this, newPath, metadata)
+        // No per-scope theme resolution; carry forward parent attributes
+        return AttributedScopeStack(this, newPath, tokenAttributes)
     }
 
     public fun getScopeNames(): List<String> {
@@ -135,7 +106,7 @@ public class AttributedScopeStack private constructor(
         var item: AttributedScopeStack? = this
         while (item != null) {
             hash = 31 * hash + item.scopeName.hashCode()
-            hash = 31 * hash + item.tokenAttributes.bits
+            hash = 31 * hash + item.tokenAttributes
             item = item.parent
         }
         return hash
@@ -147,6 +118,6 @@ public class AttributedScopeStack private constructor(
 }
 
 internal data class AttributedScopeStackFrame(
-    val encodedTokenAttributes: EncodedTokenAttributes,
+    val encodedTokenAttributes: Int,
     val scopeNames: List<String>
 )

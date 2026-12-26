@@ -8,8 +8,6 @@ import dev.textmate.grammar.rule.Rule
 import dev.textmate.grammar.rule.RuleFactory
 import dev.textmate.grammar.rule.RuleId
 import dev.textmate.grammar.tokenize.AttributedScopeStack
-import dev.textmate.grammar.tokenize.BasicScopeAttributes
-import dev.textmate.grammar.tokenize.BasicScopeAttributesProvider
 import dev.textmate.grammar.tokenize.Deadline
 import dev.textmate.grammar.tokenize.INITIAL
 import dev.textmate.grammar.tokenize.LineTokens
@@ -38,8 +36,7 @@ public class Grammar @JvmOverloads constructor(
     private val rawGrammar: RawGrammar,
     private val onigLib: IOnigLib,
     private val grammarLookup: ((String) -> RawGrammar?)? = null,
-    private val injectionLookup: (() -> List<RawGrammar>)? = null,
-    metadataConfig: TokenMetadataConfig = TokenMetadataConfig()
+    private val injectionLookup: (() -> List<RawGrammar>)? = null
 ) : IRuleFactoryHelper, IRuleRegistryOnigLib {
 
     /** Root scope name of this grammar, matching its registry lookup key. */
@@ -52,12 +49,6 @@ public class Grammar @JvmOverloads constructor(
     public val fileTypes: List<String> = rawGrammar.fileTypes?.let { types ->
         java.util.Collections.unmodifiableList(types.toList())
     }.orEmpty()
-
-    private val basicScopeAttributesProvider = BasicScopeAttributesProvider(
-        metadataConfig.initialLanguageId,
-        metadataConfig.embeddedLanguages
-    )
-    private val tokenTypeMatchers: List<TokenTypeMatcher> = compileTokenTypeMatchers(metadataConfig.tokenTypes)
 
     private val _includedGrammars = mutableMapOf<String, RawGrammar>()
     private val _includedRepositories = mutableMapOf<String, MutableMap<String, RawRule>>()
@@ -236,21 +227,6 @@ public class Grammar @JvmOverloads constructor(
         return rootId to repository
     }
 
-    internal fun getBasicScopeAttributes(scopeName: String?): BasicScopeAttributes =
-        basicScopeAttributesProvider.getBasicScopeAttributes(scopeName)
-
-    private fun compileTokenTypeMatchers(
-        tokenTypes: Map<String, StandardTokenType>
-    ): List<TokenTypeMatcher> {
-        val result = mutableListOf<TokenTypeMatcher>()
-        for ((selector, tokenType) in tokenTypes) {
-            for (matcher in InjectionSelectorParser.createMatchers(selector)) {
-                result.add(TokenTypeMatcher(matcher.matcher, tokenType))
-            }
-        }
-        return result
-    }
-
     @JvmOverloads
     public fun tokenizeLine(lineText: String, prevState: StateStack? = null): TokenizeLineResult =
         tokenizeLineWithDeadline(lineText, prevState) { null }
@@ -287,16 +263,7 @@ public class Grammar @JvmOverloads constructor(
             val rootRule = getRule(rootId)
             val rootScopeName = rootRule?.getName(null, null) ?: rootScopeName
 
-            val defaultAttributes = basicScopeAttributesProvider.getDefaultAttributes()
-            val initialMetadata = EncodedTokenAttributes.EMPTY.with(
-                languageId = defaultAttributes.languageId,
-                tokenType = defaultAttributes.tokenType
-            )
-            val scopeList = AttributedScopeStack.createRootAndLookUpScopeName(
-                rootScopeName,
-                initialMetadata,
-                this
-            )
+            val scopeList = AttributedScopeStack.createRoot(rootScopeName, 0)
             state = StateStackImpl(
                 parent = null,
                 ruleId = rootId,
@@ -318,7 +285,7 @@ public class Grammar @JvmOverloads constructor(
         val onigLineText = createOnigString(lineWithNewline)
         val lineLength = onigLineText.content.length
 
-        val lineTokens = LineTokens(tokenTypeMatchers)
+        val lineTokens = LineTokens()
         val result = tokenizeString(
             grammar = this,
             lineText = onigLineText,
