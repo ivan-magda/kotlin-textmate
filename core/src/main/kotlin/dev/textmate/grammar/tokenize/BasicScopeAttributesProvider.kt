@@ -24,13 +24,14 @@ internal class BasicScopeAttributesProvider(embeddedLanguages: Map<String, Int>)
         embeddedLanguages.entries.sortedByDescending { it.key.length }
     private val cache = ConcurrentHashMap<String, BasicScopeAttributes>()
 
-    fun getBasicScopeAttributes(scopeName: String): BasicScopeAttributes =
-        cache.computeIfAbsent(scopeName) {
-            BasicScopeAttributes(
-                languageId = scopeToLanguage(it),
-                tokenType = toStandardTokenType(it)
-            )
-        }
+    fun getBasicScopeAttributes(scopeName: String): BasicScopeAttributes {
+        cache[scopeName]?.let { return it }
+        val attributes = BasicScopeAttributes(
+            languageId = scopeToLanguage(scopeName),
+            tokenType = toStandardTokenType(scopeName)
+        )
+        return cache.putIfAbsent(scopeName, attributes) ?: attributes
+    }
 
     private fun scopeToLanguage(scopeName: String): Int {
         for ((embeddedScope, languageId) in embeddedLanguageScopes) {

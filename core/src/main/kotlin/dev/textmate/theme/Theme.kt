@@ -125,7 +125,10 @@ public class Theme private constructor(
     @JvmSynthetic
     internal fun match(scopePath: ScopeStack?): StyleAttributes {
         if (scopePath == null) return defaults
-        val candidates = cachedMatchRoot.computeIfAbsent(scopePath.scopeName) { root.match(it) }
+        val scopeName = scopePath.scopeName
+        val candidates = cachedMatchRoot[scopeName] ?: root.match(scopeName).let { resolved ->
+            cachedMatchRoot.putIfAbsent(scopeName, resolved) ?: resolved
+        }
         return candidates.first { rule ->
             scopePathMatchesParentScopes(scopePath.parent, rule.parentScopes)
         }.style

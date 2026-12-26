@@ -9,12 +9,14 @@ import org.joni.Syntax
 import org.joni.WarnCallback
 import org.joni.exception.JOniException
 import org.joni.exception.TimeoutException
+import java.util.Collections
 import java.util.concurrent.CancellationException
 import java.util.concurrent.ConcurrentHashMap
 
 public class JoniOnigLib : IOnigLib {
 
-    private val _sentinelPatterns: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private val _sentinelPatterns: MutableSet<String> =
+        Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
 
     /** Number of unique regex patterns that fell back to the never-matching sentinel. */
     internal val sentinelPatternCount: Int get() = _sentinelPatterns.size
