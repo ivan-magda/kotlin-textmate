@@ -26,9 +26,10 @@ public class TokenMetadataJavaTest {
 
     @Test
     public void javaCanReadSignedMetadataWords() {
-        int word = 0xff019107;
+        int word = 0xff019507;
         assertEquals(7, EncodedTokenAttributes.getLanguageId(word));
         assertEquals(StandardTokenType.COMMENT, EncodedTokenAttributes.getTokenType(word));
+        assertTrue(EncodedTokenAttributes.containsBalancedBrackets(word));
         assertEquals(2, EncodedTokenAttributes.getFontStyle(word));
         assertTrue(EncodedTokenAttributes.hasFontStyle(word, FontStyle.BOLD));
         assertEquals(3, EncodedTokenAttributes.getForeground(word));

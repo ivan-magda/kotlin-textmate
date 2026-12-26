@@ -19,28 +19,18 @@ internal data class BasicScopeAttributes(
  * Resolves language IDs and standard token types from TextMate scope names.
  * Port of `BasicScopeAttributesProvider` from vscode-textmate.
  */
-internal class BasicScopeAttributesProvider(
-    initialLanguageId: Int,
-    embeddedLanguages: Map<String, Int>
-) {
-    private val defaultAttributes = BasicScopeAttributes(initialLanguageId, tokenType = null)
+internal class BasicScopeAttributesProvider(embeddedLanguages: Map<String, Int>) {
     private val embeddedLanguageScopes: List<Map.Entry<String, Int>> =
         embeddedLanguages.entries.sortedByDescending { it.key.length }
     private val cache = ConcurrentHashMap<String, BasicScopeAttributes>()
 
-    fun getDefaultAttributes(): BasicScopeAttributes = defaultAttributes
-
-    fun getBasicScopeAttributes(scopeName: String?): BasicScopeAttributes {
-        if (scopeName == null) {
-            return BasicScopeAttributes(languageId = 0, tokenType = StandardTokenType.OTHER)
-        }
-        return cache.computeIfAbsent(scopeName) {
+    fun getBasicScopeAttributes(scopeName: String): BasicScopeAttributes =
+        cache.computeIfAbsent(scopeName) {
             BasicScopeAttributes(
-                languageId = scopeToLanguage(scopeName),
-                tokenType = toStandardTokenType(scopeName)
+                languageId = scopeToLanguage(it),
+                tokenType = toStandardTokenType(it)
             )
         }
-    }
 
     private fun scopeToLanguage(scopeName: String): Int {
         for ((embeddedScope, languageId) in embeddedLanguageScopes) {

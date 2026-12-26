@@ -101,6 +101,9 @@ public value class EncodedTokenAttributes(public val bits: Int) {
         public fun getTokenType(word: Int): StandardTokenType = EncodedTokenAttributes(word).tokenType
 
         @JvmStatic
+        public fun containsBalancedBrackets(word: Int): Boolean = EncodedTokenAttributes(word).containsBalancedBrackets
+
+        @JvmStatic
         public fun getFontStyle(word: Int): Int = EncodedTokenAttributes(word).fontStyle.bits
 
         @JvmStatic

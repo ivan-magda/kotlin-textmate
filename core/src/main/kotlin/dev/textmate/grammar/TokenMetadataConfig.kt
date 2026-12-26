@@ -23,10 +23,6 @@ public class TokenMetadataConfig @JvmOverloads constructor(
     public val tokenTypes: Map<String, StandardTokenType> =
         Collections.unmodifiableMap(LinkedHashMap(tokenTypes))
 
-    // Map equality ignores iteration order, but tokenTypes precedence depends on it.
-    private val orderedTokenTypes: List<Pair<String, StandardTokenType>> =
-        this.tokenTypes.entries.map { it.key to it.value }
-
     init {
         require(initialLanguageId in 0..MAX_LANGUAGE_ID) {
             "initialLanguageId must be in 0..255, was $initialLanguageId"
@@ -38,13 +34,13 @@ public class TokenMetadataConfig @JvmOverloads constructor(
         }
     }
 
-    private val attributes = BasicScopeAttributesProvider(initialLanguageId, this.embeddedLanguages)
+    private val attributes = BasicScopeAttributesProvider(this.embeddedLanguages)
     private val overrides = this.tokenTypes.flatMap { (selector, type) ->
         InjectionSelectorParser.createMatchers(selector).map { TokenTypeMatcher(it.matcher, type) }
     }
 
     internal val defaults: EncodedTokenAttributes =
-        EncodedTokenAttributes.EMPTY.with(languageId = attributes.getDefaultAttributes().languageId)
+        EncodedTokenAttributes.EMPTY.with(languageId = initialLanguageId)
 
     internal fun merge(parent: EncodedTokenAttributes, path: ScopeStack): EncodedTokenAttributes {
         val basic = attributes.getBasicScopeAttributes(path.scopeName)
@@ -63,13 +59,13 @@ public class TokenMetadataConfig @JvmOverloads constructor(
         if (other !is TokenMetadataConfig) return false
         return initialLanguageId == other.initialLanguageId &&
             embeddedLanguages == other.embeddedLanguages &&
-            orderedTokenTypes == other.orderedTokenTypes
+            tokenTypes.entries.toList() == other.tokenTypes.entries.toList()
     }
 
     override fun hashCode(): Int {
         var result = initialLanguageId
         result = 31 * result + embeddedLanguages.hashCode()
-        result = 31 * result + orderedTokenTypes.hashCode()
+        result = 31 * result + tokenTypes.hashCode()
         return result
     }
 

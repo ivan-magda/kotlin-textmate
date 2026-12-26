@@ -2,6 +2,7 @@ public final class dev/textmate/grammar/EncodedTokenAttributes {
 	public static final field Companion Ldev/textmate/grammar/EncodedTokenAttributes$Companion;
 	public static final synthetic fun box-impl (I)Ldev/textmate/grammar/EncodedTokenAttributes;
 	public static fun constructor-impl (I)I
+	public static final fun containsBalancedBrackets (I)Z
 	public fun equals (Ljava/lang/Object;)Z
 	public static fun equals-impl (ILjava/lang/Object;)Z
 	public static final fun equals-impl0 (II)Z
@@ -28,6 +29,7 @@ public final class dev/textmate/grammar/EncodedTokenAttributes {
 }
 
 public final class dev/textmate/grammar/EncodedTokenAttributes$Companion {
+	public final fun containsBalancedBrackets (I)Z
 	public final fun getBackground (I)I
 	public final fun getEMPTY-4YJdi3Y ()I
 	public final fun getFontStyle (I)I
