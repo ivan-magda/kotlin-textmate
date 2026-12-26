@@ -8,19 +8,13 @@ import dev.textmate.grammar.InjectionRule
 import dev.textmate.grammar.rule.BeginEndRule
 import dev.textmate.grammar.rule.BeginWhileRule
 import dev.textmate.grammar.rule.CaptureRule
+import dev.textmate.grammar.rule.FindNextMatchResult
 import dev.textmate.grammar.rule.MatchRule
+import dev.textmate.grammar.rule.Rule
 import dev.textmate.grammar.rule.RuleId
 import dev.textmate.regex.CaptureIndex
 import dev.textmate.regex.OnigString
-
-/**
- * Result of matching a rule against a line.
- * Named to avoid collision with [dev.textmate.regex.MatchResult].
- */
-internal data class MatchRuleResult(
-    val captureIndices: List<CaptureIndex>,
-    val matchedRuleId: RuleId
-)
+import dev.textmate.regex.SearchTimeoutException
 
 /**
  * Result of tokenizing a line or line fragment.
@@ -33,7 +27,7 @@ internal data class TokenizeStringResult(
 
 /**
  * Core tokenization loop — port of `_tokenizeString` from vscode-textmate `tokenizeString.ts`.
- * Injection grammars supported via [matchRuleOrInjections].
+ * Injection grammars supported via [Grammar.matchRuleOrInjections].
  */
 internal fun tokenizeString(
     grammar: Grammar,
@@ -86,17 +80,24 @@ internal fun tokenizeString(
             break
         }
 
-        val r =
-            matchRuleOrInjections(grammar, lineText, currentIsFirstLine, currentLinePos, currentStack, anchorPosition)
+        val r = try {
+            grammar.matchRuleOrInjections(currentStack, currentLinePos) { rule, endRule ->
+                val scanner = rule.compileAG(grammar, endRule, currentIsFirstLine, currentLinePos == anchorPosition)
+                scanner.findNextMatchSync(lineText, currentLinePos, deadline?.endNanos)
+            }
+        } catch (_: SearchTimeoutException) {
+            stoppedEarly = true
+            null
+        }
 
         if (r == null) {
-            // No match — produce token to the end of the line
+            // A failed or timed out search leaves the rest of this line in the current scope.
             lineTokens.produce(currentStack, lineLength)
             break
         }
 
         val captureIndices = r.captureIndices
-        val matchedRuleId = r.matchedRuleId
+        val matchedRuleId = r.ruleId
 
         if (captureIndices.isEmpty()) {
             // Defensive: OnigScanner should always return capture group 0 for a match
@@ -260,116 +261,64 @@ internal fun tokenizeString(
 }
 
 /**
- * Match the current rule against the line at `linePos`.
+ * Normal and injected rules share the same search position, anchors and remaining budget.
+ * The earliest match wins. A high-priority injection wins a tie with the normal rule.
  */
-internal fun matchRule(
-    grammar: Grammar,
-    lineText: OnigString,
-    isFirstLine: Boolean,
-    linePos: Int,
+private inline fun Grammar.matchRuleOrInjections(
     stack: StateStackImpl,
-    anchorPosition: Int
-): MatchRuleResult? {
-    val rule = stack.getRule(grammar) ?: return null
-    val ruleScanner = rule.compileAG(
-        grammar,
-        stack.endRule,
-        allowA = isFirstLine,
-        allowG = linePos == anchorPosition
-    )
-    val r = ruleScanner.findNextMatchSync(lineText, linePos) ?: return null
-    return MatchRuleResult(
-        captureIndices = r.captureIndices,
-        matchedRuleId = r.ruleId
-    )
-}
-
-/**
- * Match the best rule (normal or injection) against the line at [linePos].
- * Port of `matchRuleOrInjections` from vscode-textmate `tokenizeString.ts`.
- */
-internal fun matchRuleOrInjections(
-    grammar: Grammar,
-    lineText: OnigString,
-    isFirstLine: Boolean,
     linePos: Int,
-    stack: StateStackImpl,
-    anchorPosition: Int
-): MatchRuleResult? {
-    val matchResult = matchRule(grammar, lineText, isFirstLine, linePos, stack, anchorPosition)
+    search: (Rule, String?) -> FindNextMatchResult?
+): FindNextMatchResult? {
+    val normal = stack.getRule(this)?.let { search(it, stack.endRule) }
+    val injections = getInjections()
+    val scopeList = stack.contentNameScopesList
+    if (injections.isEmpty() || scopeList == null) return normal
 
-    val injections = grammar.getInjections()
-    if (injections.isEmpty()) return matchResult
-
-    val injectionResult = matchInjections(injections, grammar, lineText, isFirstLine, linePos, stack, anchorPosition)
-        ?: return matchResult
-
-    if (matchResult == null) return injectionResult.matchRuleResult
-
-    val matchStart = matchResult.captureIndices[0].start
-    val injStart = injectionResult.matchRuleResult.captureIndices[0].start
-
-    if (injStart < matchStart || (injectionResult.priorityMatch && injStart == matchStart)) {
-        return injectionResult.matchRuleResult
+    val injection = matchInjections(injections, scopeList.getScopeNames(), linePos) { injection ->
+        getRule(injection.ruleId)?.let { search(it, null) }
     }
-    return matchResult
+    return when {
+        injection == null -> normal
+        normal == null -> injection.match
+        else -> injection.preferredTo(normal)
+    }
 }
 
-/**
- * Best injection match with priority metadata for tie-breaking against normal rules.
- */
 private class MatchInjectionsResult(
     val priorityMatch: Boolean,
-    val matchRuleResult: MatchRuleResult
-)
+    val match: FindNextMatchResult
+) {
+    fun preferredTo(normal: FindNextMatchResult): FindNextMatchResult {
+        val normalStart = normal.captureIndices[0].start
+        val start = match.captureIndices[0].start
+        return if (start < normalStart || (priorityMatch && start == normalStart)) match else normal
+    }
+}
 
-/**
- * Scan all applicable injection rules and return the best match.
- * Port of `matchInjections` from vscode-textmate `tokenizeString.ts`.
- */
-private fun matchInjections(
+/** Injections are in priority order, so the first match at a position wins ties. */
+private inline fun matchInjections(
     injections: List<InjectionRule>,
-    grammar: Grammar,
-    lineText: OnigString,
-    isFirstLine: Boolean,
+    scopes: List<String>,
     linePos: Int,
-    stack: StateStackImpl,
-    anchorPosition: Int
+    search: (InjectionRule) -> FindNextMatchResult?
 ): MatchInjectionsResult? {
     var bestMatchStart = Int.MAX_VALUE
-    var bestResult: MatchRuleResult? = null
-    var bestPriority = InjectionPriority.DEFAULT
-
-    val scopes = stack.contentNameScopesList?.getScopeNames() ?: return null
+    var bestResult: MatchInjectionsResult? = null
 
     for (injection in injections) {
         if (!injection.matcher(scopes)) continue
-
-        val rule = grammar.getRule(injection.ruleId) ?: continue
-        val ruleScanner = rule.compileAG(
-            grammar,
-            endRegexSource = null,
-            allowA = isFirstLine,
-            allowG = linePos == anchorPosition
-        )
-        val matchResult = ruleScanner.findNextMatchSync(lineText, linePos) ?: continue
+        val matchResult = search(injection) ?: continue
         if (matchResult.captureIndices.isEmpty()) continue
 
         val matchStart = matchResult.captureIndices[0].start
         if (matchStart >= bestMatchStart) continue
 
         bestMatchStart = matchStart
-        bestResult = MatchRuleResult(matchResult.captureIndices, matchResult.ruleId)
-        bestPriority = injection.priority
+        bestResult = MatchInjectionsResult(injection.priority == InjectionPriority.HIGH, matchResult)
 
         if (bestMatchStart == linePos) break
     }
-
-    val result = bestResult ?: return null
-    return MatchInjectionsResult(
-        priorityMatch = bestPriority == InjectionPriority.HIGH,
-        matchRuleResult = result
-    )
+    return bestResult
 }
 
 /**
@@ -473,8 +422,21 @@ private data class WhileCheckResult(
     val linePos: Int,
     val anchorPosition: Int,
     val isFirstLine: Boolean,
-    val stoppedEarly: Boolean = false
+    val stoppedEarly: Boolean
 )
+
+private class WhileStackEntry(val stack: StateStackImpl, val rule: BeginWhileRule)
+
+private fun collectWhileRules(grammar: Grammar, stack: StateStackImpl): MutableList<WhileStackEntry> {
+    val rules = mutableListOf<WhileStackEntry>()
+    var node: StateStackImpl? = stack
+    while (node != null) {
+        val rule = node.getRule(grammar)
+        if (rule is BeginWhileRule) rules.add(WhileStackEntry(node, rule))
+        node = node.pop()
+    }
+    return rules
+}
 
 /**
  * Check while conditions for BeginWhileRule frames on the stack.
@@ -493,30 +455,14 @@ private fun checkWhileConditions(
     var currentStack: StateStackImpl = stack
     var currentLinePos = linePos
     var currentIsFirstLine = isFirstLine
+    var stoppedEarly = false
 
-    // Walk stack bottom-to-top, collect BeginWhileRule frames
-    data class WhileStackEntry(val stack: StateStackImpl, val rule: BeginWhileRule)
-
-    val whileRules = mutableListOf<WhileStackEntry>()
-    var node: StateStackImpl? = currentStack
-    while (node != null) {
-        val nodeRule = node.getRule(grammar)
-        if (nodeRule is BeginWhileRule) {
-            whileRules.add(WhileStackEntry(node, nodeRule))
-        }
-        node = node.pop()
-    }
-
+    val whileRules = collectWhileRules(grammar, stack)
     // Process in reverse (outermost BeginWhileRule first)
     while (whileRules.isNotEmpty()) {
         if (deadline?.isExpired() == true) {
-            return WhileCheckResult(
-                stack = currentStack,
-                linePos = currentLinePos,
-                anchorPosition = anchorPosition,
-                isFirstLine = currentIsFirstLine,
-                stoppedEarly = true
-            )
+            stoppedEarly = true
+            break
         }
         val entry = whileRules.removeAt(whileRules.lastIndex)
         val ruleScanner = entry.rule.compileWhileAG(
@@ -525,52 +471,43 @@ private fun checkWhileConditions(
             allowA = currentIsFirstLine,
             allowG = currentLinePos == anchorPosition
         )
-        val r = ruleScanner.findNextMatchSync(lineText, currentLinePos)
+        val r = try {
+            ruleScanner.findNextMatchSync(lineText, currentLinePos, deadline?.endNanos)
+        } catch (_: SearchTimeoutException) {
+            stoppedEarly = true
+            break
+        }
 
-        if (r != null) {
-            if (r.ruleId != RuleId.WHILE_RULE) {
-                // Shouldn't happen — pop and stop
-                currentStack = checkNotNull(entry.stack.pop()) {
-                    "BeginWhileRule must have a parent stack frame"
-                }
-                break
-            }
-            if (r.captureIndices.isNotEmpty()) {
-                lineTokens.produce(entry.stack, r.captureIndices[0].start)
-                if (handleCaptures(
-                        grammar,
-                        lineText,
-                        currentIsFirstLine,
-                        entry.stack,
-                        lineTokens,
-                        entry.rule.whileCaptures,
-                        r.captureIndices,
-                        deadline
-                    )
-                ) {
-                    return WhileCheckResult(
-                        stack = currentStack,
-                        linePos = currentLinePos,
-                        anchorPosition = anchorPosition,
-                        isFirstLine = currentIsFirstLine,
-                        stoppedEarly = true
-                    )
-                }
-                lineTokens.produce(entry.stack, r.captureIndices[0].end)
-                anchorPosition = r.captureIndices[0].end
-                if (r.captureIndices[0].end > currentLinePos) {
-                    currentLinePos = r.captureIndices[0].end
-                    currentIsFirstLine = false
-                }
-            }
-        } else {
-            // While condition failed — pop this rule and stop
+        if (r?.ruleId != RuleId.WHILE_RULE) {
             currentStack = checkNotNull(entry.stack.pop()) {
                 "BeginWhileRule must have a parent stack frame"
             }
             break
         }
+        if (r.captureIndices.isNotEmpty()) {
+            lineTokens.produce(entry.stack, r.captureIndices[0].start)
+            if (handleCaptures(
+                    grammar,
+                    lineText,
+                    currentIsFirstLine,
+                    entry.stack,
+                    lineTokens,
+                    entry.rule.whileCaptures,
+                    r.captureIndices,
+                    deadline
+                )
+            ) {
+                stoppedEarly = true
+                break
+            }
+            lineTokens.produce(entry.stack, r.captureIndices[0].end)
+            anchorPosition = r.captureIndices[0].end
+            if (r.captureIndices[0].end > currentLinePos) {
+                currentLinePos = r.captureIndices[0].end
+                currentIsFirstLine = false
+            }
+        }
     }
 
-    return WhileCheckResult(currentStack, currentLinePos, anchorPosition, currentIsFirstLine)
+    return WhileCheckResult(currentStack, currentLinePos, anchorPosition, currentIsFirstLine, stoppedEarly)
 }

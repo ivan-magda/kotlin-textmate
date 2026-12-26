@@ -239,8 +239,12 @@ public class Grammar @JvmOverloads constructor(
 
     /**
      * Tokenizes [lineText] with a cooperative [timeLimit]. The budget starts after
-     * preparing the grammar, injections and encoded input. Checks run between
-     * match iterations and cannot interrupt an individual regex search.
+     * preparing the grammar, injections and encoded input. The built-in Joni
+     * scanner checks the budget during regex backtracking and after scanning.
+     * A search with many short attempts can exceed the limit before Joni returns.
+     * Custom scanners can only be stopped between matching iterations.
+     * A thread interruption detected by Joni cancels the call with
+     * [java.util.concurrent.CancellationException] and preserves the interrupt flag.
      * [Duration.INFINITE] disables the limit. [Duration.ZERO] skips matching.
      */
     public fun tokenizeLine(
