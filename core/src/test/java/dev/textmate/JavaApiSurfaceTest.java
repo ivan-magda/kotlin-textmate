@@ -17,6 +17,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 public class JavaApiSurfaceTest {
 
@@ -110,6 +111,20 @@ public class JavaApiSurfaceTest {
         assertEquals("JavaDoc Sample", grammar.getName());
         assertEquals(Arrays.asList("jd", "javadoc"), grammar.getFileTypes());
         assertNotNull(grammar.tokenizeLine("word").getRuleStack());
+    }
+
+    @Test
+    public void javaCannotMutateGrammarFileTypes() {
+        RawGrammar raw = sampleGrammar();
+        Grammar grammar = new Grammar(raw.getScopeName(), raw, new JoniOnigLib());
+
+        try {
+            grammar.getFileTypes().add("mutated");
+            fail("fileTypes must be an unmodifiable list");
+        } catch (UnsupportedOperationException expected) {
+            // expected
+        }
+        assertEquals(Arrays.asList("jd", "javadoc"), grammar.getFileTypes());
     }
 
     @Test
