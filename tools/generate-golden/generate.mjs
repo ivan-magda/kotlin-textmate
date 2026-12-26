@@ -85,14 +85,16 @@ function binaryLines(grammar, lines) {
   });
 }
 
+// Match the Kotlin tests: a grammar can only resolve its own rules. Reusing a
+// registry would let Markdown pick up e.g. JSON from a previous corpus.
+function createRegistry(theme) {
+  return new vsctm.Registry({ onigLib, theme, loadGrammar: () => null });
+}
+
 const languageId = 7;
 const binary = ["plain", "dark", "light"].map((name) => ({
   name,
-  registry: new vsctm.Registry({
-    onigLib,
-    theme: name === "plain" ? undefined : readTheme(name),
-    loadGrammar: () => null,
-  }),
+  theme: name === "plain" ? undefined : readTheme(name),
   files: {},
 }));
 
@@ -115,11 +117,7 @@ for (const [lang, config] of Object.entries(GRAMMARS)) {
   const grammarContent = readFileSync(grammarPath, "utf8");
   const rawGrammar = vsctm.parseRawGrammar(grammarContent, grammarPath);
 
-  const registry = new vsctm.Registry({
-    onigLib,
-    loadGrammar: () => null,
-  });
-
+  const registry = createRegistry();
   const grammar = await registry.addGrammar(rawGrammar);
   const corpusDir = join(CORPUS_DIR, lang);
   const corpusFiles = readdirSync(corpusDir).filter((f) => !f.startsWith(".")).sort();
@@ -137,10 +135,13 @@ for (const [lang, config] of Object.entries(GRAMMARS)) {
   }
 
   for (const target of binary) {
-    const binaryGrammar = await target.registry.addGrammar(rawGrammar, [], languageId);
+    const binaryRegistry = createRegistry(target.theme);
+    const binaryGrammar = await binaryRegistry.addGrammar(rawGrammar, [], languageId);
+    target.colorMap ??= Array.from(binaryRegistry.getColorMap(), (color) => color ?? "");
     for (const { source, lines } of files) {
       target.files[source] = binaryLines(binaryGrammar, lines);
     }
+    binaryRegistry.dispose();
   }
 
   const snapshot = {
@@ -156,8 +157,7 @@ for (const [lang, config] of Object.entries(GRAMMARS)) {
   registry.dispose();
 }
 
-for (const { name, registry, files } of binary) {
-  const colorMap = Array.from(registry.getColorMap(), (color) => color ?? "");
+for (const { name, colorMap, files } of binary) {
   const snapshot = { generatedWith, languageId, colorMap, files };
   // Keep each line's start/metadata pairs together in the diff.
   const json = JSON.stringify(snapshot, null, 2).replace(
@@ -166,7 +166,6 @@ for (const { name, registry, files } of binary) {
   );
   snapshotFile(`binary-${name}.json`, json);
   console.log(`binary (${name}): ${Object.keys(files).length} files`);
-  registry.dispose();
 }
 
 console.log(checkOnly ? `Snapshots match ${generatedWith}.` : `Review the changes in ${relative(ROOT, OUTPUT_DIR)}.`);
