@@ -89,7 +89,7 @@ JVM and Android compilation use the JDK toolchain from the version catalog.
 | `src/matcher.ts`                 | `grammar/InjectionSelectorParser.kt`                                                                  | Scope selector matching; drives injection grammars (`InjectionRule.kt`) |
 | `src/registry.ts`                | `registry/Registry.kt`, `registry/GrammarSource.kt`                                                   | Simplified: no theme provider, grammar lookup via `GrammarSource`   |
 | `src/main.ts`                    | `grammar/TextMateGrammar.kt`                                                                          | Version constant only; public API lives on `Grammar`                |
-| `src/encodedTokenAttributes.ts`  | Not ported                                                                                            | Binary token encoding not needed                                    |
+| `src/encodedTokenAttributes.ts`  | `grammar/EncodedTokenAttributes.kt`, `theme/FontStyleMask.kt` | Metadata words with Java and Kotlin decoders |
 
 ## Key design decisions
 

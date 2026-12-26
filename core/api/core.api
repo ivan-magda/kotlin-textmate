@@ -1,3 +1,44 @@
+public final class dev/textmate/grammar/EncodedTokenAttributes {
+	public static final field Companion Ldev/textmate/grammar/EncodedTokenAttributes$Companion;
+	public static final synthetic fun box-impl (I)Ldev/textmate/grammar/EncodedTokenAttributes;
+	public static fun constructor-impl (I)I
+	public static final fun containsBalancedBrackets (I)Z
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (ILjava/lang/Object;)Z
+	public static final fun equals-impl0 (II)Z
+	public static final fun getBackground (I)I
+	public static final fun getBackground-impl (I)I
+	public final fun getBits ()I
+	public static final fun getContainsBalancedBrackets-impl (I)Z
+	public static final fun getFontStyle (I)I
+	public static final fun getFontStyle-hXHxOWU (I)I
+	public static final fun getForeground (I)I
+	public static final fun getForeground-impl (I)I
+	public static final fun getLanguageId (I)I
+	public static final fun getLanguageId-impl (I)I
+	public static final fun getTokenType (I)Ldev/textmate/grammar/StandardTokenType;
+	public static final fun getTokenType-impl (I)Ldev/textmate/grammar/StandardTokenType;
+	public static final fun hasFontStyle (ILdev/textmate/theme/FontStyle;)Z
+	public fun hashCode ()I
+	public static fun hashCode-impl (I)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (I)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()I
+	public static final fun with-6BuyQ_A (ILjava/lang/Integer;Ldev/textmate/grammar/StandardTokenType;Ljava/lang/Boolean;Ldev/textmate/theme/FontStyleMask;Ljava/lang/Integer;Ljava/lang/Integer;)I
+	public static synthetic fun with-6BuyQ_A$default (ILjava/lang/Integer;Ldev/textmate/grammar/StandardTokenType;Ljava/lang/Boolean;Ldev/textmate/theme/FontStyleMask;Ljava/lang/Integer;Ljava/lang/Integer;ILjava/lang/Object;)I
+}
+
+public final class dev/textmate/grammar/EncodedTokenAttributes$Companion {
+	public final fun containsBalancedBrackets (I)Z
+	public final fun getBackground (I)I
+	public final fun getEMPTY-4YJdi3Y ()I
+	public final fun getFontStyle (I)I
+	public final fun getForeground (I)I
+	public final fun getLanguageId (I)I
+	public final fun getTokenType (I)Ldev/textmate/grammar/StandardTokenType;
+	public final fun hasFontStyle (ILdev/textmate/theme/FontStyle;)Z
+}
+
 public final class dev/textmate/grammar/Grammar : dev/textmate/grammar/rule/IRuleFactoryHelper, dev/textmate/grammar/rule/IRuleRegistryOnigLib {
 	public fun <init> (Ljava/lang/String;Ldev/textmate/grammar/raw/RawGrammar;Ldev/textmate/regex/IOnigLib;)V
 	public fun <init> (Ljava/lang/String;Ldev/textmate/grammar/raw/RawGrammar;Ldev/textmate/regex/IOnigLib;Lkotlin/jvm/functions/Function1;)V
@@ -20,6 +61,16 @@ public final class dev/textmate/grammar/Grammar : dev/textmate/grammar/rule/IRul
 	public final fun tokenizeLine-SxA4cEA (Ljava/lang/String;Ldev/textmate/grammar/tokenize/StateStack;J)Ldev/textmate/grammar/TokenizeLineResult;
 }
 
+public final class dev/textmate/grammar/StandardTokenType : java/lang/Enum {
+	public static final field COMMENT Ldev/textmate/grammar/StandardTokenType;
+	public static final field OTHER Ldev/textmate/grammar/StandardTokenType;
+	public static final field REGEX Ldev/textmate/grammar/StandardTokenType;
+	public static final field STRING Ldev/textmate/grammar/StandardTokenType;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/textmate/grammar/StandardTokenType;
+	public static fun values ()[Ldev/textmate/grammar/StandardTokenType;
+}
+
 public final class dev/textmate/grammar/TextMateGrammar {
 	public static final field INSTANCE Ldev/textmate/grammar/TextMateGrammar;
 	public static final field VERSION Ljava/lang/String;
@@ -36,6 +87,20 @@ public final class dev/textmate/grammar/Token {
 	public final fun getEndIndex ()I
 	public final fun getScopes ()Ljava/util/List;
 	public final fun getStartIndex ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/textmate/grammar/TokenMetadataConfig {
+	public fun <init> ()V
+	public fun <init> (I)V
+	public fun <init> (ILjava/util/Map;)V
+	public fun <init> (ILjava/util/Map;Ljava/util/Map;)V
+	public synthetic fun <init> (ILjava/util/Map;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEmbeddedLanguages ()Ljava/util/Map;
+	public final fun getInitialLanguageId ()I
+	public final fun getTokenTypes ()Ljava/util/Map;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -382,6 +447,32 @@ public final class dev/textmate/theme/FontStyle : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Ldev/textmate/theme/FontStyle;
 	public static fun values ()[Ldev/textmate/theme/FontStyle;
+}
+
+public final class dev/textmate/theme/FontStyleMask {
+	public static final field Companion Ldev/textmate/theme/FontStyleMask$Companion;
+	public static final synthetic fun box-impl (I)Ldev/textmate/theme/FontStyleMask;
+	public static fun constructor-impl (I)I
+	public static final fun contains-impl (ILdev/textmate/theme/FontStyle;)Z
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (ILjava/lang/Object;)Z
+	public static final fun equals-impl0 (II)Z
+	public final fun getBits ()I
+	public fun hashCode ()I
+	public static fun hashCode-impl (I)I
+	public static final fun toSet-impl (I)Ljava/util/Set;
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (I)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()I
+}
+
+public final class dev/textmate/theme/FontStyleMask$Companion {
+	public final fun fromSet-sELKcwI (Ljava/util/Set;)I
+	public final fun getBOLD-hXHxOWU ()I
+	public final fun getITALIC-hXHxOWU ()I
+	public final fun getNONE-hXHxOWU ()I
+	public final fun getSTRIKETHROUGH-hXHxOWU ()I
+	public final fun getUNDERLINE-hXHxOWU ()I
 }
 
 public final class dev/textmate/theme/ResolvedStyle {
