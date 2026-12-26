@@ -125,8 +125,8 @@ public value class EncodedTokenAttributes(public val bits: Int) {
         private const val LANGUAGE_ID_MAX = 0xFF
         private const val TOKEN_TYPE_MAX = 0x3
         private const val FONT_STYLE_MAX = 0xF
-        private const val FOREGROUND_MAX = 0x1FF
-        private const val BACKGROUND_MAX = 0xFF
+        private const val FOREGROUND_MAX = FOREGROUND_COLOR_ID_MAX
+        private const val BACKGROUND_MAX = BACKGROUND_COLOR_ID_MAX
 
         private const val LANGUAGE_ID_MASK = 0x000000FF
         private const val TOKEN_TYPE_MASK = 0x00000300
@@ -136,6 +136,9 @@ public value class EncodedTokenAttributes(public val bits: Int) {
         private const val BACKGROUND_MASK = -0x01000000
     }
 }
+
+internal const val FOREGROUND_COLOR_ID_MAX = 0x1FF
+internal const val BACKGROUND_COLOR_ID_MAX = 0xFF
 
 private fun replaceField(bits: Int, mask: Int, value: Int, offset: Int): Int =
     (bits and mask.inv()) or ((value shl offset) and mask)

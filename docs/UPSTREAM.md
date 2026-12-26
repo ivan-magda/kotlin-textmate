@@ -25,8 +25,10 @@ words. The initial language ID is 7.
   styles decoded from the upstream Dark+ and Light+ snapshots.
 - `BinaryTokenizationGoldenTest` compares pairs without a theme. The port leaves color IDs
   unset. This test clears only the upstream default foreground and background IDs.
-- The themed reference test in `src/themedBinaryTest` needs a palette API. Move it to
-  `src/test/kotlin` when that API is available.
+- `ThemedBinaryGoldenTest` compares every packed word and the entire palette with Dark+ and
+  Light+. All three test classes run in the ordinary JVM test source set, independent of the
+  API dump. Theme IDs may differ from upstream when a background ID would exceed 255.
+  See [palette limits](../ARCHITECTURE.md#theme-resolution).
 
 CI checks that the snapshots match the locked npm packages without rewriting files.
 To reproduce that check with Node.js 24, run:

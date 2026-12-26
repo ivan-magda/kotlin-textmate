@@ -2,6 +2,7 @@ package dev.textmate.grammar
 
 import dev.textmate.grammar.tokenize.BasicScopeAttributesProvider
 import dev.textmate.grammar.tokenize.ScopeStack
+import dev.textmate.theme.Theme
 import java.util.Collections
 
 /**
@@ -12,12 +13,19 @@ import java.util.Collections
  * The maps are copied on construction and preserve iteration order, so later
  * changes to the caller's maps cannot alter [tokenTypes] precedence.
  */
-public class TokenMetadataConfig @JvmOverloads constructor(
-    initialLanguageId: Int = 0,
-    embeddedLanguages: Map<String, Int> = emptyMap(),
-    tokenTypes: Map<String, StandardTokenType> = emptyMap()
+public class TokenMetadataConfig private constructor(
+    public val initialLanguageId: Int,
+    embeddedLanguages: Map<String, Int>,
+    tokenTypes: Map<String, StandardTokenType>,
+    public val theme: Theme?
 ) {
-    public val initialLanguageId: Int = initialLanguageId
+    @JvmOverloads
+    public constructor(
+        initialLanguageId: Int = 0,
+        embeddedLanguages: Map<String, Int> = emptyMap(),
+        tokenTypes: Map<String, StandardTokenType> = emptyMap()
+    ) : this(initialLanguageId, embeddedLanguages, tokenTypes, null)
+
     public val embeddedLanguages: Map<String, Int> =
         Collections.unmodifiableMap(LinkedHashMap(embeddedLanguages))
     public val tokenTypes: Map<String, StandardTokenType> =
@@ -39,12 +47,33 @@ public class TokenMetadataConfig @JvmOverloads constructor(
         InjectionSelectorParser.createMatchers(selector).map { TokenTypeMatcher(it.matcher, type) }
     }
 
-    internal val defaults: EncodedTokenAttributes =
-        EncodedTokenAttributes.EMPTY.with(languageId = initialLanguageId)
+    /**
+     * Returns settings that resolve colors against [theme]. Pass null to omit colors.
+     * Keep each line's packed output with its palette. After a theme change, regenerate
+     * styled output even for lines whose syntax state has not changed.
+     */
+    public fun withTheme(theme: Theme?): TokenMetadataConfig =
+        TokenMetadataConfig(initialLanguageId, embeddedLanguages, tokenTypes, theme)
+
+    internal val defaults: EncodedTokenAttributes = EncodedTokenAttributes.EMPTY.with(
+        languageId = initialLanguageId,
+        fontStyle = theme?.getDefaults()?.fontStyle,
+        foreground = theme?.getDefaults()?.foregroundId?.takeIf { it in 1..FOREGROUND_COLOR_ID_MAX },
+        background = theme?.getDefaults()?.backgroundId?.takeIf { it in 1..BACKGROUND_COLOR_ID_MAX }
+    )
 
     internal fun merge(parent: EncodedTokenAttributes, path: ScopeStack): EncodedTokenAttributes {
         val basic = attributes.getBasicScopeAttributes(path.scopeName)
-        return parent.with(languageId = basic.languageId.takeIf { it != 0 }, tokenType = basic.tokenType)
+        val style = theme?.match(path)
+        // A palette may contain more colors than the packed fields can represent.
+        // Leave the inherited color in place for both missing and out-of-range IDs.
+        return parent.with(
+            languageId = basic.languageId.takeIf { it != 0 },
+            tokenType = basic.tokenType,
+            fontStyle = style?.fontStyle,
+            foreground = style?.foregroundId?.takeIf { it in 1..FOREGROUND_COLOR_ID_MAX },
+            background = style?.backgroundId?.takeIf { it in 1..BACKGROUND_COLOR_ID_MAX }
+        )
     }
 
     internal fun applyOverrides(base: EncodedTokenAttributes, path: ScopeStack?): EncodedTokenAttributes {
@@ -57,7 +86,8 @@ public class TokenMetadataConfig @JvmOverloads constructor(
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is TokenMetadataConfig) return false
-        return initialLanguageId == other.initialLanguageId &&
+        return theme === other.theme &&
+            initialLanguageId == other.initialLanguageId &&
             embeddedLanguages == other.embeddedLanguages &&
             tokenTypes.entries.toList() == other.tokenTypes.entries.toList()
     }
@@ -66,12 +96,12 @@ public class TokenMetadataConfig @JvmOverloads constructor(
         var result = initialLanguageId
         result = 31 * result + embeddedLanguages.hashCode()
         result = 31 * result + tokenTypes.hashCode()
-        return result
+        return 31 * result + theme.hashCode()
     }
 
     override fun toString(): String =
         "TokenMetadataConfig(initialLanguageId=$initialLanguageId, " +
-            "embeddedLanguages=$embeddedLanguages, tokenTypes=$tokenTypes)"
+            "embeddedLanguages=$embeddedLanguages, tokenTypes=$tokenTypes, theme=${theme?.name})"
 }
 
 private const val MAX_LANGUAGE_ID = 0xFF

@@ -89,6 +89,96 @@ for (line in code.lines()) {
 }
 ```
 
+## Packed tokens for editors
+
+The following API is available in the development build. The published 0.3.1 artifacts
+above predate it. Use `tokenizeLine` when you need the original scopes. Use
+`tokenizeLine2` when your renderer consumes styled spans.
+
+Pass one line without its line separator. Each pair in the returned `IntArray` contains
+a UTF-16 start offset and a 32-bit word. The next start or the original line length
+gives the end. A single span can cover several tokens with the same attributes.
+You can use these offsets directly with Kotlin and Java strings, including after emoji.
+
+### Kotlin
+
+Given the grammar and theme from the quick start, keep the configuration across lines.
+
+```kotlin
+import dev.textmate.grammar.EncodedTokenAttributes
+import dev.textmate.grammar.TokenMetadataConfig
+import dev.textmate.grammar.tokenize.StateStack
+import dev.textmate.theme.FontStyle
+import kotlin.time.Duration.Companion.milliseconds
+
+val config = TokenMetadataConfig(initialLanguageId = 7).withTheme(theme)
+var state: StateStack? = null
+for (line in listOf("/* comment", "still a comment */ val x = 1")) {
+    val result = grammar.tokenizeLine2(line, state, config, 2000.milliseconds)
+    if (result.stoppedEarly) break // Retry this line before continuing an exact parse.
+    state = result.ruleStack
+    val pairs = result.tokens
+    for (i in pairs.indices step 2) {
+        val from = pairs[i]
+        val to = pairs.getOrElse(i + 2) { line.length }
+        val word = EncodedTokenAttributes(pairs[i + 1])
+        val color = theme.getColor(word.foreground)
+        val bold = word.fontStyle.contains(FontStyle.BOLD)
+        println("${line.substring(from, to)} ${word.languageId} ${word.tokenType} $color bold=$bold")
+    }
+}
+```
+
+### Java
+
+The Java overload accepts a time limit in milliseconds. Use the static decoders
+to read the signed word without duplicating bit masks.
+
+```java
+import dev.textmate.grammar.EncodedTokenAttributes;
+import dev.textmate.grammar.Grammar;
+import dev.textmate.grammar.TokenMetadataConfig;
+import dev.textmate.grammar.TokenizeLineResult2;
+import dev.textmate.grammar.tokenize.StateStack;
+import dev.textmate.theme.FontStyle;
+import dev.textmate.theme.Theme;
+
+static void highlight(Grammar grammar, Theme theme) {
+    TokenMetadataConfig config = new TokenMetadataConfig(7).withTheme(theme);
+    StateStack state = null;
+    for (String line : new String[]{"/* comment", "still a comment */ val x = 1"}) {
+        TokenizeLineResult2 result = grammar.tokenizeLine2(line, state, config, 2000L);
+        if (result.getStoppedEarly()) break;
+        state = result.getRuleStack();
+        int[] pairs = result.getTokens();
+        for (int i = 0; i < pairs.length; i += 2) {
+            int end = i + 2 < pairs.length ? pairs[i + 2] : line.length();
+            int word = pairs[i + 1];
+            String color = theme.getColor(EncodedTokenAttributes.getForeground(word));
+            boolean bold = EncodedTokenAttributes.hasFontStyle(word, FontStyle.BOLD);
+            System.out.printf("%s %d %s %s bold=%b%n", line.substring(pairs[i], end),
+                EncodedTokenAttributes.getLanguageId(word),
+                EncodedTokenAttributes.getTokenType(word), color, bold);
+        }
+    }
+}
+```
+
+- **Themes.** Call `config.withTheme(otherTheme)` to get a new configuration. Use
+  the matching theme's `getColorMap()` for each batch. Refresh all saved spans on a
+  theme change, even when syntax states compare equal. You can reuse the same grammar
+  and syntax states. Slot 0 means no color. Without a theme both color IDs are 0.
+  Palette strings use CSS hex notation with alpha last (`#RGB`, `#RGBA`, `#RRGGBB`,
+  `#RRGGBBAA`). For example, `#FF000080` corresponds to Android ARGB `0x80FF0000`.
+- **Languages.** You choose the IDs (0–255). For embedded languages, map scope prefixes
+  to IDs with `embeddedLanguages`. Register the embedded grammar separately.
+  In `tokenTypes`, the last matching selector in iteration order wins.
+- **Limits.** Omit the limit for unlimited matching. Zero skips matching and a negative
+  value is invalid. Both formats cover the remaining text on timeout. The returned
+  state describes the cutoff. Keep the previous input state for a retry.
+- **Migration.** Pass the returned `StateStack` to the next line. The tokenizer clears
+  transient positions itself. Remove calls to the old `StateStackImpl.reset()`.
+
 ## Project structure
 
 | Module         | Description                                                           |
@@ -111,12 +201,15 @@ Competitive with [vscode-textmate](https://github.com/microsoft/vscode-textmate)
 
 ## Known limitations
 
-This is a proof-of-concept port. The following are not yet supported:
-
+- **Packed colors.** Foreground IDs fit in nine bits and backgrounds in eight. A color
+  beyond the available range inherits the enclosing color in packed output. Use
+  `Theme.match(scopes)` for full ARGB values in very large themes.
+- **Upstream coverage.** The packed API does not emit variable font information or
+  compute balanced-bracket selectors.
 - **Joni regex limitation.** Backreferences inside lookbehind assertions (e.g., `(?<=_\1)`) cannot compile in Joni. Such patterns fall back to a never-matching sentinel `(?!)`. Tracked in [#9](https://github.com/ivan-magda/kotlin-textmate/issues/9).
 - **JVM/Android only.** The regex layer uses Joni (Java Oniguruma). iOS/Desktop would require a `expect`/`actual` abstraction with a native Oniguruma binding.
 - **No incremental tokenization.** There is no built-in line-level state cache for partial re-tokenization. The bundled `CodeHighlighter` retokenizes the entire file on every call. Consumers can implement their own caching on top of `Grammar.tokenizeLine()`'s `prevState` parameter.
-- **Thread safety.** `Registry`, `Grammar`, and `StateStack` are safe to share across threads: a `Grammar` prepares its rules once and tokenizes from an immutable snapshot, and `StateStack` values are immutable and reusable as `prevState`. `Theme` is also safe to share. Custom `IOnigLib` and `GrammarSource` implementations must be thread-safe if shared. See [ARCHITECTURE.md](ARCHITECTURE.md#thread-safety) for details.
+- **Thread safety.** `Registry`, `Grammar`, and `StateStack` are safe to share across threads: a `Grammar` prepares its rules once and tokenizes from an immutable snapshot, and `StateStack` values are immutable and reusable as `prevState`. `Theme` and `TokenMetadataConfig` are also safe to share. Each call returns its own token array. Custom `IOnigLib` and `GrammarSource` implementations must be thread-safe if shared. See [ARCHITECTURE.md](ARCHITECTURE.md#thread-safety) for details.
 - **Per-token background color not rendered.** `CodeHighlighter` applies foreground color and font style from theme rules but drops per-token `background`. Only the theme's default background is used as the container color.
 
 ## Acknowledgments

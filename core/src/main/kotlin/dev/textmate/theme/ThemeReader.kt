@@ -18,12 +18,13 @@ public object ThemeReader {
      * The caller is responsible for closing the [inputStream] after this method returns.
      */
     public fun readTheme(inputStream: InputStream): Theme {
-        return readTheme(listOf(inputStream))
+        return Theme.createFromRawTheme(parseRawTheme(inputStream))
     }
 
     /**
      * Reads and merges multiple themes (base + overlays) in order.
-     * Earlier streams have lower priority; later streams override.
+     * Later streams override earlier settings. Unscoped token rules take
+     * precedence over editor colors across the merged theme.
      *
      * The caller is responsible for closing the streams after this method returns.
      */
@@ -36,67 +37,18 @@ public object ThemeReader {
         var globalIndex = 0
         val allRules = mutableListOf<ParsedThemeRule>()
         var themeName = ""
-        var editorForeground: Long? = null
-        var editorBackground: Long? = null
 
         for (stream in inputStreams) {
             val raw = parseRawTheme(stream)
             if (raw.name != null) themeName = raw.name
 
-            raw.colors?.get("editor.foreground")?.let { parseHexColor(it) }?.let { editorForeground = it }
-            raw.colors?.get("editor.background")?.let { parseHexColor(it) }?.let { editorBackground = it }
-
-            val settings = raw.tokenColors ?: raw.settings ?: continue
-
-            for (setting in settings) {
-                val style = setting.settings ?: continue
-                val foreground = style.foreground?.let { parseHexColor(it) }
-                val background = style.background?.let { parseHexColor(it) }
-                val fontStyle = parseFontStyle(style.fontStyle)
-
-                val scopes = parseScopeField(setting.scope)
-                for (scopeStr in scopes) {
-                    val parts = scopeStr.trim().split(" ")
-                    val leaf = parts.last()
-                    val parents = if (parts.size > 1) parts.dropLast(1).reversed() else null
-
-                    allRules.add(
-                        ParsedThemeRule(
-                            scope = leaf,
-                            parentScopes = parents,
-                            index = globalIndex++,
-                            fontStyle = fontStyle,
-                            foreground = foreground,
-                            background = background
-                        )
-                    )
-                }
+            for (rule in parseTheme(raw)) {
+                // Editor defaults sort before all unscoped token rules, even across files.
+                allRules.add(if (rule.index == DEFAULT_THEME_RULE_INDEX) rule else rule.copy(index = globalIndex++))
             }
         }
 
-        // Extract default style: prefer empty-scope tokenColors entry, then colors.editor.*
-        var defaultFg = editorForeground ?: DEFAULT_BLACK
-        var defaultBg = editorBackground ?: DEFAULT_WHITE
-        var defaultFontStyle: Set<FontStyle> = emptySet()
-
-        val contentRules = mutableListOf<ParsedThemeRule>()
-        for (rule in allRules) {
-            if (rule.scope.isEmpty()) {
-                if (rule.foreground != null) defaultFg = rule.foreground
-                if (rule.background != null) defaultBg = rule.background
-                if (rule.fontStyle != null) defaultFontStyle = rule.fontStyle
-            } else {
-                contentRules.add(rule)
-            }
-        }
-
-        val sorted = contentRules.sortedWith(::compareRules)
-
-        return Theme(
-            name = themeName,
-            defaultStyle = ResolvedStyle(defaultFg, defaultBg, defaultFontStyle),
-            rules = sorted
-        )
+        return Theme.createFromParsedTheme(allRules, name = themeName)
     }
 
     private fun parseRawTheme(inputStream: InputStream): RawTheme {
@@ -114,47 +66,42 @@ internal fun parseScopeField(scope: Any?): List<String> {
     }
 }
 
+private val HEX_COLOR = Regex("#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})")
 private const val HEX_RGB_LEN = 6
-private const val HEX_RGBA_LEN = 8
-private const val BYTE_MASK = 0xFFL
-private const val SHIFT_RED = 24
-private const val SHIFT_GREEN = 16
-private const val SHIFT_BLUE = 8
 private const val OPAQUE_ALPHA = 0xFF000000L
-private const val DEFAULT_BLACK = 0xFF000000L
-private const val DEFAULT_WHITE = 0xFFFFFFFFL
+private const val BYTE_MASK = 0xFFL
+private const val ALPHA_SHIFT = 24
+private const val BYTE_BITS = 8
+
+internal fun isValidHexColor(hex: String): Boolean = HEX_COLOR.matches(hex)
 
 @Suppress("MagicNumber") // 16 = hex radix
 internal fun parseHexColor(hex: String): Long? {
-    if (!hex.startsWith("#")) return null
+    if (!isValidHexColor(hex)) return null
     val digits = hex.substring(1)
-    return when (digits.length) {
-        HEX_RGB_LEN -> digits.toLongOrNull(16)?.let { rgb -> OPAQUE_ALPHA or rgb }
-
-        HEX_RGBA_LEN -> digits.toLongOrNull(16)?.let { rrggbbaa ->
-            val rr = (rrggbbaa shr SHIFT_RED) and BYTE_MASK
-            val gg = (rrggbbaa shr SHIFT_GREEN) and BYTE_MASK
-            val bb = (rrggbbaa shr SHIFT_BLUE) and BYTE_MASK
-            val aa = rrggbbaa and BYTE_MASK
-            (aa shl SHIFT_RED) or (rr shl SHIFT_GREEN) or (gg shl SHIFT_BLUE) or bb
-        }
-
-        else -> null
+    val expanded = if (digits.length < HEX_RGB_LEN) {
+        buildString { for (digit in digits) append(digit).append(digit) }
+    } else {
+        digits
+    }
+    val value = expanded.toLong(16)
+    return if (expanded.length == HEX_RGB_LEN) {
+        OPAQUE_ALPHA or value
+    } else {
+        ((value and BYTE_MASK) shl ALPHA_SHIFT) or (value ushr BYTE_BITS)
     }
 }
 
-internal fun parseFontStyle(fontStyle: String?): Set<FontStyle>? =
-    when {
-        fontStyle == null -> null
-        fontStyle.isBlank() -> emptySet()
-        else -> buildSet {
-            for (token in fontStyle.split(" ")) {
-                when (token.lowercase()) {
-                    "italic" -> add(FontStyle.ITALIC)
-                    "bold" -> add(FontStyle.BOLD)
-                    "underline" -> add(FontStyle.UNDERLINE)
-                    "strikethrough" -> add(FontStyle.STRIKETHROUGH)
-                }
-            }
+internal fun parseFontStyleMask(fontStyle: String?): FontStyleMask? {
+    if (fontStyle == null) return null
+    var bits = 0
+    for (segment in fontStyle.split(" ")) {
+        when (segment.lowercase()) {
+            "italic" -> bits = bits or FontStyleMask.ITALIC.bits
+            "bold" -> bits = bits or FontStyleMask.BOLD.bits
+            "underline" -> bits = bits or FontStyleMask.UNDERLINE.bits
+            "strikethrough" -> bits = bits or FontStyleMask.STRIKETHROUGH.bits
         }
     }
+    return FontStyleMask(bits)
+}
