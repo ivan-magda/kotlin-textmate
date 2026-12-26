@@ -2,6 +2,7 @@ package dev.textmate.grammar.rule
 
 import dev.textmate.regex.CaptureIndex
 import dev.textmate.regex.IOnigLib
+import dev.textmate.regex.JoniOnigScanner
 import dev.textmate.regex.OnigScanner
 import dev.textmate.regex.OnigString
 
@@ -13,8 +14,15 @@ public class CompiledRule(
     private val scanner: OnigScanner =
         onigLib.createOnigScanner(regExps)
 
-    public fun findNextMatchSync(string: OnigString, startPosition: Int): FindNextMatchResult? {
-        val result = scanner.findNextMatchSync(string, startPosition) ?: return null
+    public fun findNextMatchSync(string: OnigString, startPosition: Int): FindNextMatchResult? =
+        findNextMatchSync(string, startPosition, null)
+
+    internal fun findNextMatchSync(string: OnigString, startPosition: Int, endNanos: Long?): FindNextMatchResult? {
+        val result = if (scanner is JoniOnigScanner && endNanos != null) {
+            scanner.findNextMatchSync(string, startPosition, endNanos)
+        } else {
+            scanner.findNextMatchSync(string, startPosition)
+        } ?: return null
         return FindNextMatchResult(
             ruleId = rules[result.index],
             captureIndices = result.captureIndices

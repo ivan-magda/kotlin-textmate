@@ -7,6 +7,9 @@ import kotlin.time.Duration
  */
 internal fun interface Deadline {
     fun isExpired(): Boolean
+
+    /** Absolute System.nanoTime deadline, when the budget is time-based. */
+    val endNanos: Long? get() = null
 }
 
 internal fun validateTimeLimit(timeLimit: Duration) {
@@ -24,9 +27,9 @@ internal fun deadlineFor(timeLimit: Duration): Deadline? {
         return null
     }
 
-    val startNanos = System.nanoTime()
-    val limitNanos = timeLimit.inWholeNanoseconds
-    return Deadline {
-        System.nanoTime() - startNanos >= limitNanos
+    val end = System.nanoTime() + timeLimit.inWholeNanoseconds
+    return object : Deadline {
+        override val endNanos: Long? = end
+        override fun isExpired(): Boolean = end - System.nanoTime() <= 0L
     }
 }

@@ -13,6 +13,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.CancellationException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -245,6 +246,79 @@ class TimeLimitTest {
         val binary = tokenizer.tokenizeLine2("b", state, timeLimit = Duration.ZERO)
         assertTrue(binary.stoppedEarly)
         assertEquals(stopped.ruleStack, binary.ruleStack)
+    }
+
+    @Test
+    fun `a single backtracking search can exhaust the line budget`() {
+        val tokenizer = grammar(listOf(RawRule(match = BACKTRACKING_PATTERN)))
+        tokenizer.tokenizeLine("a")
+
+        val result = tokenizer.tokenizeLine(SLOW_INPUT, null, 20.milliseconds)
+
+        assertTrue(result.stoppedEarly)
+        assertEquals(listOf("source.timelimit"), result.tokens.single().scopes)
+        assertFalse(Thread.currentThread().isInterrupted)
+    }
+
+    @Test
+    fun `many short attempts can expire the budget without a native timeout`() {
+        val tokenizer = grammar(listOf(RawRule(match = "\\w+\\s*\\(")))
+        tokenizer.tokenizeLine("a".repeat(300) + ";=(")
+
+        // Joni can skip its periodic checks when a search tries many start positions.
+        val result = tokenizer.tokenizeLine("a".repeat(2_500) + ";=(", null, 20.milliseconds)
+
+        assertTrue(result.stoppedEarly)
+        assertEquals(listOf("source.timelimit"), result.tokens.single().scopes)
+    }
+
+    @Test
+    fun `a timed out injection discards a pending lower priority match`() {
+        val raw = RawGrammar(
+            scopeName = "source.timelimit",
+            patterns = simplePatterns,
+            injections = mapOf("L:source.timelimit" to RawRule(match = BACKTRACKING_PATTERN))
+        )
+        val tokenizer = Grammar(raw.scopeName, raw, JoniOnigLib())
+
+        val result = tokenizer.tokenizeLine(SLOW_INPUT, null, 20.milliseconds)
+
+        assertTrue(result.stoppedEarly)
+        assertEquals(listOf("source.timelimit"), result.tokens.single().scopes)
+    }
+
+    @Test
+    fun `a timed out while search preserves its frame`() {
+        val tokenizer = grammar(listOf(RawRule(begin = ">", whilePattern = BACKTRACKING_PATTERN, name = "quote.test")))
+        val state = tokenizer.tokenizeLine(">").ruleStack
+
+        val result = tokenizer.tokenizeLine(SLOW_INPUT, state, 20.milliseconds)
+
+        assertTrue(result.stoppedEarly)
+        assertEquals(state, result.ruleStack)
+        assertEquals("quote.test", result.tokens.single().scopes.last())
+    }
+
+    @Test
+    fun `thread interruption cancels a timed search and preserves the interrupt flag`() {
+        val tokenizer = grammar(listOf(RawRule(match = BACKTRACKING_PATTERN)))
+        tokenizer.tokenizeLine("a")
+        val thread = Thread.currentThread()
+        try {
+            thread.interrupt()
+            assertThrows(CancellationException::class.java) {
+                tokenizer.tokenizeLine(SLOW_INPUT, null, 10.seconds)
+            }
+            assertTrue(thread.isInterrupted)
+        } finally {
+            Thread.interrupted()
+        }
+    }
+
+    private companion object {
+        // Joni backtracks through the partitions of the run of 'a's before finding no match.
+        const val BACKTRACKING_PATTERN = "(a+)+\$x"
+        val SLOW_INPUT = "a".repeat(24) + "c"
     }
 
     @Test

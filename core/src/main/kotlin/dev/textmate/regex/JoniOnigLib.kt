@@ -8,6 +8,8 @@ import org.joni.Region
 import org.joni.Syntax
 import org.joni.WarnCallback
 import org.joni.exception.JOniException
+import org.joni.exception.TimeoutException
+import java.util.concurrent.CancellationException
 import java.util.concurrent.ConcurrentHashMap
 
 public class JoniOnigLib : IOnigLib {
@@ -26,6 +28,9 @@ public class JoniOnigLib : IOnigLib {
     }
 }
 
+/** Distinct from a failed search, which may close a while frame. */
+internal class SearchTimeoutException(cause: Throwable? = null) : RuntimeException(cause)
+
 internal class JoniOnigScanner(
     patterns: List<String>,
     private val onSentinel: ((String) -> Unit)? = null
@@ -33,7 +38,10 @@ internal class JoniOnigScanner(
 
     private val regexes: List<Regex> = patterns.map { compilePattern(it) }
 
-    override fun findNextMatchSync(string: OnigString, startPosition: Int): MatchResult? {
+    override fun findNextMatchSync(string: OnigString, startPosition: Int): MatchResult? =
+        findNextMatchSync(string, startPosition, null)
+
+    fun findNextMatchSync(string: OnigString, startPosition: Int, endNanos: Long?): MatchResult? {
         val bytes = string.utf8Bytes
         val byteStart = string.charToByteOffset(startPosition)
         val byteLength = bytes.size
@@ -43,7 +51,11 @@ internal class JoniOnigScanner(
 
         for ((patternIndex, regex) in regexes.withIndex()) {
             val matcher = regex.matcher(bytes)
-            val status = matcher.search(byteStart, byteLength, Option.DEFAULT)
+            val status = if (endNanos == null) {
+                matcher.search(byteStart, byteLength, Option.DEFAULT)
+            } else {
+                matcher.searchUntil(byteStart, byteLength, endNanos)
+            }
 
             if (status != Matcher.FAILED) {
                 val region = matcher.eagerRegion
@@ -60,7 +72,30 @@ internal class JoniOnigScanner(
             }
         }
 
+        // Joni can finish a scan of many short attempts without polling its timeout.
+        if (endNanos != null) checkBudget(endNanos)
         return bestResult
+    }
+
+    private fun Matcher.searchUntil(start: Int, end: Int, endNanos: Long): Int {
+        // Joni starts its own clock on each search and checks it during backtracking.
+        setTimeout(checkBudget(endNanos))
+        return try {
+            searchInterruptible(start, end, Option.DEFAULT)
+        } catch (e: TimeoutException) {
+            // Joni's timeout is a subtype of InterruptedException.
+            throw SearchTimeoutException(e)
+        } catch (e: InterruptedException) {
+            Thread.currentThread().interrupt()
+            throw CancellationException("Interrupted during regex search").apply { initCause(e) }
+        }
+    }
+
+    private fun checkBudget(endNanos: Long): Long {
+        if (Thread.currentThread().isInterrupted) throw CancellationException("Interrupted during regex search")
+        val remaining = endNanos - System.nanoTime()
+        if (remaining <= 0L) throw SearchTimeoutException()
+        return remaining
     }
 
     private fun buildMatchResult(

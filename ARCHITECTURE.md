@@ -76,7 +76,7 @@ JVM and Android compilation use the JDK toolchain from the version catalog.
 | `src/rule.ts` (include parsing)  | `grammar/rule/IncludeReference.kt`                                                                    | Sealed class for `$self`, `$base`, `#name`, `scope`, `scope#rule`   |
 | `src/grammar/grammar.ts`         | `grammar/Grammar.kt`, `grammar/tokenize/LineTokens.kt`                                                | Shared loop with text and binary accumulators|
 | `src/grammar/grammar.ts` (state) | `grammar/tokenize/StateStack.kt`, `AttributedScopeStack.kt`                                           | `StateStack` interface (public) + `StateStackImpl` (implementation) |
-| `src/grammar/tokenizeString.ts`  | `grammar/tokenize/Tokenizer.kt`                                                                       | Core `tokenizeString` loop, `matchRule`, `handleCaptures`           |
+| `src/grammar/tokenizeString.ts`  | `grammar/tokenize/Tokenizer.kt`                                                                       | Core `tokenizeString` loop, injections and captures                  |
 | `src/theme.ts`                   | `theme/Theme.kt`, `ThemeReader.kt`, `RawTheme.kt`, `grammar/tokenize/ScopeStack.kt`                   | Shared theme trie for scopes and binary output  |
 | `src/matcher.ts`                 | `grammar/InjectionSelectorParser.kt`                                                                  | Scope selector matching; drives injection grammars (`InjectionRule.kt`) |
 | `src/registry.ts`                | `registry/Registry.kt`, `registry/GrammarSource.kt`                                                   | Simplified: no theme provider, grammar lookup via `GrammarSource`   |
@@ -121,6 +121,20 @@ representable color for IDs above 255 (background) or 511 (foreground).
 Joni (Java Oniguruma) cannot compile patterns with backreferences inside lookbehind assertions (e.g., `(?<=_\1)`). Instead of crashing, `JoniOnigScanner.compilePattern()` catches `JOniException` and returns a never-matching sentinel regex `(?!)`. Pattern indices stay stable (critical for rule ID mapping). Unsupported patterns silently never match; text falls through to the parent scope.
 
 **Why:** A single unsupported pattern in a 3000-rule grammar should not crash the entire tokenizer. In practice, only 1 pattern out of the 4 shipped grammars is affected (Markdown strikethrough). The sentinel count is tracked internally for regression testing.
+
+### Line time limits
+
+After preparing the grammar and encoding the input, the tokenizer starts one monotonic deadline for
+the line. Normal rules, injections, while conditions and nested captures share that deadline. The
+built-in Joni scanner passes the remaining nanoseconds to each matcher. Joni checks its timeout
+during backtracking at a single start position. A search with many short attempts can exceed the
+budget without a native check. We check again before accepting the result and report a late scan
+as `stoppedEarly`, but the caller can still wait longer than the requested limit. Custom scanners
+run to completion before the tokenizer can check the budget again.
+
+A timeout leaves the rest of the line under the current scope and sets `stoppedEarly`. A timed-out
+while condition keeps its frame. If Joni detects a thread interrupt, the scanner restores the
+interrupt flag and throws `CancellationException`.
 
 ### No separate RawCapture type
 
