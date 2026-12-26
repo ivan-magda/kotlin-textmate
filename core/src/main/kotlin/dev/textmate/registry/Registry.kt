@@ -7,42 +7,77 @@ import dev.textmate.regex.JoniOnigLib
 
 /**
  * Registry for loading and caching TextMate grammars with cross-grammar include resolution.
- * Not thread-safe.
+ *
+ * Concurrent loads of the same scope share one result. [GrammarSource] callbacks run outside
+ * registry locks. A callback that creates a cyclic wait during loading or preparation
+ * causes an [IllegalStateException].
  */
 public class Registry @JvmOverloads constructor(
     private val grammarSource: GrammarSource,
     private val onigLib: IOnigLib = JoniOnigLib()
 ) {
-    private val rawGrammars = mutableMapOf<String, RawGrammar>()
+    private val stateLock = Any()
+    private val rawGrammars = LinkedHashMap<String, RawGrammar>()
     private val grammars = mutableMapOf<String, Grammar>()
+    private val rawLoads = mutableMapOf<String, PendingLoad<RawGrammar?>>()
+    private val grammarLoads = mutableMapOf<String, PendingLoad<Grammar?>>()
 
     public fun addGrammar(rawGrammar: RawGrammar) {
-        rawGrammars[rawGrammar.scopeName] = rawGrammar
-        grammars.remove(rawGrammar.scopeName)
+        val scopeName = rawGrammar.scopeName
+        synchronized(stateLock) {
+            rawGrammars[scopeName] = rawGrammar
+            grammars.remove(scopeName)
+            rawLoads.remove(scopeName)
+            grammarLoads.remove(scopeName)
+        }
     }
 
-    public fun loadGrammar(scopeName: String): Grammar? {
-        grammars[scopeName]?.let { return it }
+    public fun loadGrammar(scopeName: String): Grammar? =
+        loadOnce(scopeName, grammars, grammarLoads) {
+            val raw = resolveRawGrammar(scopeName) ?: return@loadOnce null
+            Grammar(
+                rootScopeName = raw.scopeName,
+                rawGrammar = raw,
+                onigLib = onigLib,
+                grammarLookup = ::resolveRawGrammar,
+                injectionLookup = {
+                    synchronized(stateLock) {
+                        rawGrammars.values.filter { it.injectionSelector != null }
+                    }
+                }
+            )
+        }
 
-        val raw = resolveRawGrammar(scopeName) ?: return null
-        val grammar = Grammar(
-            rootScopeName = raw.scopeName,
-            rawGrammar = raw,
-            onigLib = onigLib,
-            grammarLookup = { lookupScope -> resolveRawGrammar(lookupScope) },
-            injectionLookup = { rawGrammars.values.filter { it.injectionSelector != null } }
-        )
-        grammars[scopeName] = grammar
+    private fun resolveRawGrammar(scopeName: String): RawGrammar? =
+        loadOnce(scopeName, rawGrammars, rawLoads) {
+            grammarSource.loadRawGrammar(scopeName)
+        }
 
-        return grammar
-    }
-
-    private fun resolveRawGrammar(scopeName: String): RawGrammar? {
-        rawGrammars[scopeName]?.let { return it }
-
-        val loaded = grammarSource.loadRawGrammar(scopeName) ?: return null
-        rawGrammars[scopeName] = loaded
-
-        return loaded
+    @Suppress("ReturnCount")
+    private fun <T : Any> loadOnce(
+        scopeName: String,
+        cache: MutableMap<String, T>,
+        loads: MutableMap<String, PendingLoad<T?>>,
+        load: () -> T?
+    ): T? {
+        while (true) {
+            var owner = false
+            val pending = synchronized(stateLock) {
+                cache[scopeName]?.let { return it }
+                loads.getOrPut(scopeName) {
+                    owner = true
+                    PendingLoad(scopeName)
+                }
+            }
+            if (owner) {
+                return pending.run(load) { value ->
+                    synchronized(stateLock) {
+                        // Only the active load may publish. addGrammar invalidates the pending entry.
+                        if (loads.remove(scopeName, pending) && value != null) cache[scopeName] = value
+                    }
+                }
+            }
+            pending.await()?.let { return it.getOrThrow() }
+        }
     }
 }

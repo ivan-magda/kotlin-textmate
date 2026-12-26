@@ -16,6 +16,7 @@ import dev.textmate.grammar.tokenize.tokenizeString
 import dev.textmate.regex.IOnigLib
 import dev.textmate.regex.OnigScanner
 import dev.textmate.regex.OnigString
+import dev.textmate.registry.PendingLoad
 import java.util.*
 
 /**
@@ -47,28 +48,23 @@ public class Grammar @JvmOverloads constructor(
 
     private val _includedGrammars = mutableMapOf<String, RawGrammar>()
     private val _includedRepositories = mutableMapOf<String, MutableMap<String, RawRule>>()
-    private var _rootId: RuleId? = null
     private var _lastRuleId = 0
     private val _ruleId2desc = mutableListOf<Rule?>(null) // index 0 unused
 
-    // IdentityHashMap: structurally equal RawRule objects at different tree positions must get independent rule IDs.
+    // IdentityHashMap: structurally equal RawRule objects at different positions must get independent rule IDs.
     private val _rawRuleIdCache = IdentityHashMap<RawRule, RuleId>()
 
-    @Suppress("DoubleMutabilityForCollection")
-    private var _repository: MutableMap<String, RawRule>? = null
-    private var _injections: List<InjectionRule>? = null
+    private val preparationLock = Any()
+    private val pendingLock = Any()
+    private var preparing: PendingLoad<PreparedGrammar>? = null
 
-    internal fun getInjections(): List<InjectionRule> {
-        val cached = _injections
-        if (cached != null) return cached
-        val result = collectInjections()
-        _injections = result
-        return result
-    }
+    @Volatile
+    private var preparedGrammar: PreparedGrammar? = null
 
-    private fun collectInjections(): List<InjectionRule> {
+    internal fun getInjections(): List<InjectionRule> = ensurePrepared().injections
+
+    private fun collectInjections(repository: MutableMap<String, RawRule>): List<InjectionRule> {
         val result = mutableListOf<InjectionRule>()
-        val (_, repository) = ensureCompiled()
 
         // Inline injections from the rawGrammar.injections map
         rawGrammar.injections?.forEach { (selector, rawRule) ->
@@ -108,26 +104,34 @@ public class Grammar @JvmOverloads constructor(
     // --- IRuleRegistry ---
 
     override fun getRule(ruleId: RuleId): Rule? {
-        return _ruleId2desc.getOrNull(ruleId.id)
+        val prepared = preparedGrammar
+        return if (prepared != null) {
+            prepared.rules.getOrNull(ruleId.id)
+        } else {
+            _ruleId2desc.getOrNull(ruleId.id)
+        }
     }
 
-    override fun <T : Rule> registerRule(factory: (RuleId) -> T): T {
+    override fun <T : Rule> registerRule(factory: (RuleId) -> T): T = synchronized(preparationLock) {
         val id = RuleId(++_lastRuleId)
         while (_ruleId2desc.size <= id.id) {
             _ruleId2desc.add(null)
         }
         val rule = factory(id)
         _ruleId2desc[id.id] = rule
-        return rule
+        rule
     }
 
     // --- IRuleFactoryHelper cache ---
 
-    override fun getCachedRuleId(rawRule: RawRule): RuleId? =
+    override fun getCachedRuleId(rawRule: RawRule): RuleId? = synchronized(preparationLock) {
         _rawRuleIdCache[rawRule]
+    }
 
     override fun setCachedRuleId(rawRule: RawRule, id: RuleId) {
-        _rawRuleIdCache[rawRule] = id
+        synchronized(preparationLock) {
+            _rawRuleIdCache[rawRule] = id
+        }
     }
 
     // --- IGrammarRegistry ---
@@ -135,22 +139,22 @@ public class Grammar @JvmOverloads constructor(
     override fun getExternalGrammar(
         scopeName: String,
         repository: MutableMap<String, RawRule>
-    ): RawGrammar? {
-        _includedGrammars[scopeName]?.let { return it }
-        val raw = grammarLookup?.invoke(scopeName) ?: return null
+    ): RawGrammar? = synchronized(preparationLock) {
+        _includedGrammars[scopeName]?.let { return@synchronized it }
+        val raw = grammarLookup?.invoke(scopeName) ?: return@synchronized null
         _includedGrammars[scopeName] = raw
-        return raw
+        raw
     }
 
     override fun getExternalGrammarRepository(
         scopeName: String,
         repository: MutableMap<String, RawRule>
-    ): MutableMap<String, RawRule>? {
-        _includedRepositories[scopeName]?.let { return it }
-        val externalGrammar = getExternalGrammar(scopeName, repository) ?: return null
+    ): MutableMap<String, RawRule>? = synchronized(preparationLock) {
+        _includedRepositories[scopeName]?.let { return@synchronized it }
+        val externalGrammar = getExternalGrammar(scopeName, repository) ?: return@synchronized null
         val initialized = RuleFactory.initGrammarRepository(externalGrammar, base = repository["\$base"])
         _includedRepositories[scopeName] = initialized
-        return initialized
+        initialized
     }
 
     // --- IOnigLib (delegate) ---
@@ -165,27 +169,64 @@ public class Grammar @JvmOverloads constructor(
 
     // --- Tokenization ---
 
-    private fun ensureCompiled(): Pair<RuleId, MutableMap<String, RawRule>> {
-        val rootId = _rootId
-        val repo = _repository
+    private fun ensurePrepared(): PreparedGrammar = preparedGrammar ?: prepareOnce()
 
-        if (rootId != null && repo != null) {
-            return rootId to repo
+    @Suppress("ReturnCount")
+    private fun prepareOnce(): PreparedGrammar {
+        while (true) {
+            val mine = PendingLoad<PreparedGrammar>(rootScopeName)
+            // Waiters join the load before trying to acquire the compiler lock.
+            val pending = synchronized(pendingLock) {
+                preparedGrammar?.let { return it }
+                preparing ?: mine.also { preparing = it }
+            }
+            if (pending === mine) {
+                return mine.run(::prepareGrammar) {
+                    synchronized(pendingLock) { preparing = null }
+                }
+            }
+            pending.await()?.let { return it.getOrThrow() }
         }
+    }
 
-        val newRepo = RuleFactory.initGrammarRepository(rawGrammar)
-        val selfRule = newRepo["\$self"] ?: error("Grammar repository missing \$self")
-        val newRootId = RuleFactory.getCompiledRuleId(selfRule, this, newRepo)
+    @Suppress("TooGenericExceptionCaught")
+    private fun prepareGrammar(): PreparedGrammar = synchronized(preparationLock) {
+        try {
+            val (rootId, repository) = compileRoot()
+            val injections = collectInjections(repository)
+            val snapshot = PreparedGrammar(
+                rootId = rootId,
+                rules = _ruleId2desc.toList(),
+                injections = injections
+            )
+            preparedGrammar = snapshot
+            snapshot
+        } catch (t: Throwable) {
+            resetCompilerState()
+            throw t
+        }
+    }
 
-        _rootId = newRootId
-        _repository = newRepo
+    private fun resetCompilerState() {
+        _lastRuleId = 0
+        _ruleId2desc.clear()
+        _ruleId2desc.add(null)
+        _rawRuleIdCache.clear()
+        _includedGrammars.clear()
+        _includedRepositories.clear()
+    }
 
-        return newRootId to newRepo
+    private fun compileRoot(): Pair<RuleId, MutableMap<String, RawRule>> {
+        val repository = RuleFactory.initGrammarRepository(rawGrammar)
+        val selfRule = repository["\$self"] ?: error("Grammar repository missing \$self")
+        val rootId = RuleFactory.getCompiledRuleId(selfRule, this, repository)
+        return rootId to repository
     }
 
     @JvmOverloads
     public fun tokenizeLine(lineText: String, prevState: StateStack? = null): TokenizeLineResult {
-        val (rootId, _) = ensureCompiled()
+        val prepared = ensurePrepared()
+        val rootId = prepared.rootId
 
         val isFirstLine: Boolean
         val state: StateStackImpl
@@ -209,9 +250,9 @@ public class Grammar @JvmOverloads constructor(
             )
         } else {
             isFirstLine = false
-            state = prevState as? StateStackImpl
+            val prevStack = prevState as? StateStackImpl
                 ?: error("prevState must be a StateStack returned by a previous tokenizeLine call")
-            state.reset()
+            state = prevStack.resetForLine()
         }
 
         val lineWithNewline = lineText + "\n"
@@ -233,4 +274,10 @@ public class Grammar @JvmOverloads constructor(
 
         return TokenizeLineResult(tokens = tokens, ruleStack = resultStack)
     }
+
+    private class PreparedGrammar(
+        val rootId: RuleId,
+        val rules: List<Rule?>,
+        val injections: List<InjectionRule>
+    )
 }

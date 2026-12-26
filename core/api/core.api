@@ -286,7 +286,6 @@ public final class dev/textmate/grammar/tokenize/StateStackImpl : dev/textmate/g
 	public fun hashCode ()I
 	public final fun pop ()Ldev/textmate/grammar/tokenize/StateStackImpl;
 	public final fun push-BKOnLMU (IIIZLjava/lang/String;Ldev/textmate/grammar/tokenize/AttributedScopeStack;Ldev/textmate/grammar/tokenize/AttributedScopeStack;)Ldev/textmate/grammar/tokenize/StateStackImpl;
-	public final fun reset ()V
 	public final fun safePop ()Ldev/textmate/grammar/tokenize/StateStackImpl;
 	public fun toString ()Ljava/lang/String;
 	public final fun withContentNameScopesList (Ldev/textmate/grammar/tokenize/AttributedScopeStack;)Ldev/textmate/grammar/tokenize/StateStackImpl;

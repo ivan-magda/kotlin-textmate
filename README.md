@@ -116,7 +116,7 @@ This is a proof-of-concept port. The following are not yet supported:
 - **Joni regex limitation.** Backreferences inside lookbehind assertions (e.g., `(?<=_\1)`) cannot compile in Joni. Such patterns fall back to a never-matching sentinel `(?!)`. Tracked in [#9](https://github.com/ivan-magda/kotlin-textmate/issues/9).
 - **JVM/Android only.** The regex layer uses Joni (Java Oniguruma). iOS/Desktop would require a `expect`/`actual` abstraction with a native Oniguruma binding.
 - **No incremental tokenization.** There is no built-in line-level state cache for partial re-tokenization. The bundled `CodeHighlighter` retokenizes the entire file on every call. Consumers can implement their own caching on top of `Grammar.tokenizeLine()`'s `prevState` parameter.
-- **Not thread-safe.** `Grammar` holds mutable compilation state. Do not call `tokenizeLine()` concurrently on the same instance. `Theme` is safe to share. See [ARCHITECTURE.md](ARCHITECTURE.md#thread-safety) for details.
+- **Thread safety.** `Registry`, `Grammar`, and `StateStack` are safe to share across threads: a `Grammar` prepares its rules once and tokenizes from an immutable snapshot, and `StateStack` values are immutable and reusable as `prevState`. `Theme` is also safe to share. Custom `IOnigLib` and `GrammarSource` implementations must be thread-safe if shared. See [ARCHITECTURE.md](ARCHITECTURE.md#thread-safety) for details.
 - **Per-token background color not rendered.** `CodeHighlighter` applies foreground color and font style from theme rules but drops per-token `background`. Only the theme's default background is used as the container color.
 
 ## Acknowledgments

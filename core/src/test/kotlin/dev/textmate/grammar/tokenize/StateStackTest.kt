@@ -133,17 +133,38 @@ class StateStackTest {
     // --- Reset ---
 
     @Test
-    fun `reset clears enterPos and anchorPos on entire chain`() {
+    fun `resetForLine clears enterPos and anchorPos without mutating the original chain`() {
         val child = StateStackImpl.NULL.push(RuleId(1), 5, 10, false, null, null, null)
         val grandchild = child.push(RuleId(2), 15, 20, false, null, null, null)
-        assertEquals(15, grandchild.getEnterPos())
-        assertEquals(5, child.getEnterPos())
 
-        grandchild.reset()
-        assertEquals(-1, grandchild.getEnterPos())
-        assertEquals(-1, grandchild.getAnchorPos())
-        assertEquals(-1, child.getEnterPos())
-        assertEquals(-1, child.getAnchorPos())
+        val reset = grandchild.resetForLine()
+
+        assertEquals(-1, reset.getEnterPos())
+        assertEquals(-1, reset.getAnchorPos())
+        val resetParent = reset.parent!!
+        assertEquals(-1, resetParent.getEnterPos())
+        assertEquals(-1, resetParent.getAnchorPos())
+        assertEquals(grandchild, reset)
+        assertEquals(15, grandchild.getEnterPos())
+        assertEquals(20, grandchild.getAnchorPos())
+        assertEquals(5, child.getEnterPos())
+        assertEquals(10, child.getAnchorPos())
+    }
+
+    @Test
+    fun `resetForLine handles deep stack iteratively`() {
+        var stack = StateStackImpl.NULL
+        repeat(30_000) { index ->
+            stack = stack.push(RuleId(index + 1), index, index, false, null, null, null)
+        }
+
+        val reset = stack.resetForLine()
+
+        assertEquals(30_001, reset.depth)
+        assertEquals(-1, reset.getEnterPos())
+        assertEquals(-1, reset.getAnchorPos())
+        assertEquals(29_999, stack.getEnterPos())
+        assertEquals(29_999, stack.getAnchorPos())
     }
 
     // --- withEndRule ---
