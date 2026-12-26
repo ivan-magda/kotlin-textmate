@@ -1,5 +1,6 @@
 package dev.textmate.grammar
 
+import dev.textmate.theme.FontStyle
 import dev.textmate.theme.FontStyleMask
 
 /**
@@ -91,6 +92,29 @@ public value class EncodedTokenAttributes(public val bits: Int) {
 
     public companion object {
         public val EMPTY: EncodedTokenAttributes = EncodedTokenAttributes(0)
+
+        // Kotlin value class getters have mangled JVM names. Java callers hold the raw word.
+        @JvmStatic
+        public fun getLanguageId(word: Int): Int = EncodedTokenAttributes(word).languageId
+
+        @JvmStatic
+        public fun getTokenType(word: Int): StandardTokenType = EncodedTokenAttributes(word).tokenType
+
+        @JvmStatic
+        public fun containsBalancedBrackets(word: Int): Boolean = EncodedTokenAttributes(word).containsBalancedBrackets
+
+        @JvmStatic
+        public fun getFontStyle(word: Int): Int = EncodedTokenAttributes(word).fontStyle.bits
+
+        @JvmStatic
+        public fun hasFontStyle(word: Int, style: FontStyle): Boolean =
+            EncodedTokenAttributes(word).fontStyle.contains(style)
+
+        @JvmStatic
+        public fun getForeground(word: Int): Int = EncodedTokenAttributes(word).foreground
+
+        @JvmStatic
+        public fun getBackground(word: Int): Int = EncodedTokenAttributes(word).background
 
         private const val LANGUAGE_ID_OFFSET = 0
         private const val TOKEN_TYPE_OFFSET = 8

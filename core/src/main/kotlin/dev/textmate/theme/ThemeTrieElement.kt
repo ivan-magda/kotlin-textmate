@@ -4,36 +4,23 @@ package dev.textmate.theme
  * A resolved rule stored in the theme trie.
  * Port of `ThemeTrieElementRule` from vscode-textmate `theme.ts`.
  */
-internal class ThemeTrieElementRule(
+internal data class ThemeTrieElementRule(
     var scopeDepth: Int,
     val parentScopes: List<String>,
-    var fontStyle: FontStyleMask?,
-    var foreground: Int,
-    var background: Int
+    var style: StyleAttributes
 ) {
-    fun clone(): ThemeTrieElementRule = ThemeTrieElementRule(
-        scopeDepth = scopeDepth,
-        parentScopes = parentScopes,
-        fontStyle = fontStyle,
-        foreground = foreground,
-        background = background
-    )
-
-    fun acceptOverwrite(scopeDepth: Int, style: StyleAttributes) {
-        if (this.scopeDepth <= scopeDepth) {
-            this.scopeDepth = scopeDepth
-        }
-        if (style.fontStyle != null) {
-            this.fontStyle = style.fontStyle
-        }
-        if (style.foregroundId != 0) {
-            this.foreground = style.foregroundId
-        }
-        if (style.backgroundId != 0) {
-            this.background = style.backgroundId
-        }
+    fun acceptOverwrite(scopeDepth: Int, incoming: StyleAttributes) {
+        this.scopeDepth = maxOf(this.scopeDepth, scopeDepth)
+        style = incoming.inherit(style)
     }
 }
+
+private fun StyleAttributes.inherit(base: StyleAttributes): StyleAttributes =
+    StyleAttributes(
+        fontStyle = fontStyle ?: base.fontStyle,
+        foregroundId = if (foregroundId != 0) foregroundId else base.foregroundId,
+        backgroundId = if (backgroundId != 0) backgroundId else base.backgroundId
+    )
 
 /**
  * Trie node matching dotted scope names and retaining parent-scoped rules.
@@ -91,8 +78,8 @@ internal class ThemeTrieElement(
 
         val child = children.getOrPut(head) {
             ThemeTrieElement(
-                mainRule = mainRule.clone(),
-                rulesWithParentScopes = rulesWithParentScopes.mapTo(mutableListOf()) { it.clone() }
+                mainRule = mainRule.copy(),
+                rulesWithParentScopes = rulesWithParentScopes.mapTo(mutableListOf()) { it.copy() }
             )
         }
         child.insert(scopeDepth + 1, tail, parentScopes, style)
@@ -118,10 +105,8 @@ internal class ThemeTrieElement(
         rulesWithParentScopes.add(
             ThemeTrieElementRule(
                 scopeDepth = scopeDepth,
-                parentScopes = parentScopes,
-                fontStyle = style.fontStyle ?: mainRule.fontStyle,
-                foreground = if (style.foregroundId != 0) style.foregroundId else mainRule.foreground,
-                background = if (style.backgroundId != 0) style.backgroundId else mainRule.background
+                parentScopes = parentScopes.toList(),
+                style = style.inherit(mainRule.style)
             )
         )
     }

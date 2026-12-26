@@ -8,25 +8,8 @@ import org.junit.Test
 class BasicScopeAttributesProviderTest {
 
     @Test
-    fun `default attributes carry initial language and no token type`() {
-        val provider = BasicScopeAttributesProvider(initialLanguageId = 7, embeddedLanguages = emptyMap())
-
-        assertEquals(BasicScopeAttributes(7, null), provider.getDefaultAttributes())
-    }
-
-    @Test
-    fun `null scope resolves to other with no language`() {
-        val provider = BasicScopeAttributesProvider(
-            initialLanguageId = 7,
-            embeddedLanguages = mapOf("source.test" to 2)
-        )
-
-        assertEquals(BasicScopeAttributes(0, StandardTokenType.OTHER), provider.getBasicScopeAttributes(null))
-    }
-
-    @Test
     fun `standard scopes map to token types`() {
-        val provider = BasicScopeAttributesProvider(initialLanguageId = 0, embeddedLanguages = emptyMap())
+        val provider = BasicScopeAttributesProvider(embeddedLanguages = emptyMap())
 
         assertEquals(StandardTokenType.COMMENT, provider.getBasicScopeAttributes("comment.line.test").tokenType)
         assertEquals(StandardTokenType.STRING, provider.getBasicScopeAttributes("string.quoted.test").tokenType)
@@ -37,7 +20,7 @@ class BasicScopeAttributesProviderTest {
 
     @Test
     fun `standard token type requires word boundaries and uses the first match`() {
-        val provider = BasicScopeAttributesProvider(initialLanguageId = 0, embeddedLanguages = emptyMap())
+        val provider = BasicScopeAttributesProvider(embeddedLanguages = emptyMap())
 
         assertNull(provider.getBasicScopeAttributes("notcomment").tokenType)
         assertNull(provider.getBasicScopeAttributes("commentary").tokenType)
@@ -49,7 +32,6 @@ class BasicScopeAttributesProviderTest {
     @Test
     fun `embedded languages match the longest dotted prefix`() {
         val provider = BasicScopeAttributesProvider(
-            initialLanguageId = 0,
             embeddedLanguages = mapOf(
                 "source" to 1,
                 "source.css" to 2,
@@ -67,7 +49,6 @@ class BasicScopeAttributesProviderTest {
     @Test
     fun `language and token type are resolved independently`() {
         val provider = BasicScopeAttributesProvider(
-            initialLanguageId = 0,
             embeddedLanguages = mapOf("string.quoted" to 4)
         )
 

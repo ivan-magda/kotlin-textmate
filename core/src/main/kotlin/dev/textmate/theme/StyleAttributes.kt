@@ -7,8 +7,8 @@ package dev.textmate.theme
  * enclosing style is retained. [FontStyleMask.NONE] explicitly clears it.
  * Color IDs of 0 likewise mean "not set" and refer to [ColorMap].
  */
-public data class StyleAttributes(
-    public val fontStyle: FontStyleMask?,
-    public val foregroundId: Int,
-    public val backgroundId: Int
+internal data class StyleAttributes(
+    val fontStyle: FontStyleMask?,
+    val foregroundId: Int,
+    val backgroundId: Int
 )

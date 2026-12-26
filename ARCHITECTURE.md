@@ -6,37 +6,29 @@ The port currently tracks upstream **vscode-textmate 9.3.2** — see [docs/UPSTR
 
 ## Data flow
 
-```
-.tmLanguage.json ──► GrammarReader ──► RawGrammar
-                                          │
-                                          ▼
-                                      RuleFactory ──► Rule tree (sealed hierarchy)
-                                          │
-                                          ▼
-Grammar.tokenizeLine(line, prevState) ──► Tokenizer
-    │                                       │
-    │   ┌───────────────────────────────────┘
-    │   │
-    ▼   ▼
-List<Token(startIndex, endIndex, scopes)>, StateStack
-    │
-    ▼
-Theme.match(scopes) ──► ResolvedStyle(foreground, background, fontStyle)
-    │
-    ▼
-CodeHighlighter ──► AnnotatedString (Compose SpanStyle per token)
-    │
-    ▼
-CodeBlock composable ──► rendered text on screen
+```text
+GrammarReader → RawGrammar → Grammar (prepared rules and injections)
+                               │
+                 line + previous StateStack + time limit
+                               │
+                        tokenizeString
+                               │
+                    scope path + span boundary
+                ┌──────────────┴───────────────────┐
+          tokenizeLine                       tokenizeLine2
+          TextLineTokens                     BinaryLineTokens
+                │                                  │
+    Token(start, end, scopes)           LineMetadata + TokenMetadataConfig
+                │                          (optional immutable Theme)
+          Theme.match                              │
+                │                           IntArray of pairs
+         CodeHighlighter                           │
+             Compose                              Editor
 ```
 
-**Step by step:**
-
-1. **Parse** — `GrammarReader` deserializes `.tmLanguage.json` into `RawGrammar`/`RawRule` data classes via Gson.
-2. **Compile** — On first `tokenizeLine()`, `RuleFactory` recursively compiles `RawRule` into a `Rule` tree (`MatchRule`, `BeginEndRule`, `BeginWhileRule`, `IncludeOnlyRule`, `CaptureRule`), resolving `#include` references.
-3. **Tokenize** — The tokenizer walks each line character-by-character, matching compiled rules via Joni regex scanners. It maintains a `StateStack` (immutable linked list) that carries parser context between lines.
-4. **Resolve theme** — `Theme.match(scopes)` maps the flat scope list to foreground color, background color, and font style. This happens _outside_ the tokenizer (see [External theme resolution](#external-theme-resolution)).
-5. **Render** — `CodeHighlighter` converts tokens + resolved styles into a Compose `AnnotatedString`. `CodeBlock` wraps this in a scrollable, selectable `Text` composable.
+The parser returns an immutable `StateStack` and a `stoppedEarly` flag in both modes.
+A grammar prepares its rules on first use. Every call owns its accumulator. Nested
+captures write to that same accumulator and share the line deadline.
 
 ## Module map
 
@@ -65,7 +57,7 @@ JVM and Android compilation use the JDK toolchain from the version catalog.
 ### Core package layout (`dev.textmate.*`)
 
 - **regex/** — Joni-based Oniguruma wrapper. `IOnigLib`/`OnigScanner` interfaces abstract the regex engine. `OnigString` handles UTF-8 byte↔char offset conversion (critical because Joni operates on byte offsets while the API uses char offsets).
-- **grammar/** — Public API entry point: `Grammar` class (compiles raw grammars and exposes `tokenizeLine()`), `Token`/`TokenizeLineResult`, `TextMateGrammar` (version constant). Injection support lives here too: `InjectionSelectorParser` (port of `matcher.ts`) and `InjectionRule` (inline `injections` plus external `injectionSelector` grammars).
+- **grammar/** — Public API entry point: `Grammar` class (compiles raw grammars and exposes `tokenizeLine()` and `tokenizeLine2()`), `Token`/`TokenizeLineResult`, `TextMateGrammar` (version constant). Injection support lives here too: `InjectionSelectorParser` (port of `matcher.ts`) and `InjectionRule` (inline `injections` plus external `injectionSelector` grammars).
 - **grammar/raw/** — Data classes (`RawGrammar`, `RawRule`) and `GrammarReader` for parsing `.tmLanguage.json` files. Captures are `Map<String, RawRule>` (no separate `RawCapture` type — see [No separate RawCapture type](#no-separate-rawcapture-type)). `RawRule` is fully immutable (all `val` fields) and safe to share across `Grammar` instances.
 - **grammar/rule/** — Rule hierarchy and compilation: `sealed class Rule` (`CaptureRule`, `MatchRule`, `IncludeOnlyRule`, `BeginEndRule`, `BeginWhileRule`), `RuleFactory` (compiles `RawRule` → `Rule`), `RegExpSource`/`RegExpSourceList` (regex pattern management with anchor caching), `CompiledRule` (OnigScanner wrapper), `IRuleRegistry`/`IRuleFactoryHelper` interfaces. Implementation details are `internal`; `Rule` constructors are `internal` (only `RuleFactory` creates them). `IRuleRegistry.getRule()` returns nullable `Rule?` to handle circular references during compilation.
 - **grammar/tokenize/** — Tokenization engine and state: `Tokenizer.kt` (core `tokenizeString` loop), `LineTokens` (token accumulator), `StateStack`/`StateStackImpl` (parser state across lines), `ScopeStack`/`AttributedScopeStack` (scope name tracking).
@@ -82,26 +74,47 @@ JVM and Android compilation use the JDK toolchain from the version catalog.
 | `src/grammarReader.ts`           | `grammar/raw/GrammarReader.kt`                                                                        | JSON only, no PList. Gson with `@SerializedName("while")`           |
 | `src/rule.ts`                    | `grammar/rule/Rule.kt`, `RuleFactory.kt`, `RegExpSource.kt`, `RegExpSourceList.kt`, `CaptureUtils.kt` | `Rule` sealed hierarchy. `RuleFactory` is `internal object`         |
 | `src/rule.ts` (include parsing)  | `grammar/rule/IncludeReference.kt`                                                                    | Sealed class for `$self`, `$base`, `#name`, `scope`, `scope#rule`   |
-| `src/grammar/grammar.ts`         | `grammar/Grammar.kt`, `grammar/tokenize/LineTokens.kt`                                                | `Grammar` is public entry point; `LineTokens` is non-binary only    |
+| `src/grammar/grammar.ts`         | `grammar/Grammar.kt`, `grammar/tokenize/LineTokens.kt`                                                | Shared loop with text and binary accumulators|
 | `src/grammar/grammar.ts` (state) | `grammar/tokenize/StateStack.kt`, `AttributedScopeStack.kt`                                           | `StateStack` interface (public) + `StateStackImpl` (implementation) |
 | `src/grammar/tokenizeString.ts`  | `grammar/tokenize/Tokenizer.kt`                                                                       | Core `tokenizeString` loop, `matchRule`, `handleCaptures`           |
-| `src/theme.ts`                   | `theme/Theme.kt`, `ThemeReader.kt`, `RawTheme.kt`, `grammar/tokenize/ScopeStack.kt`                   | External resolution, not incremental. `ScopeStack` originates here  |
+| `src/theme.ts`                   | `theme/Theme.kt`, `ThemeReader.kt`, `RawTheme.kt`, `grammar/tokenize/ScopeStack.kt`                   | Shared theme trie for scopes and binary output  |
 | `src/matcher.ts`                 | `grammar/InjectionSelectorParser.kt`                                                                  | Scope selector matching; drives injection grammars (`InjectionRule.kt`) |
 | `src/registry.ts`                | `registry/Registry.kt`, `registry/GrammarSource.kt`                                                   | Simplified: no theme provider, grammar lookup via `GrammarSource`   |
 | `src/main.ts`                    | `grammar/TextMateGrammar.kt`                                                                          | Version constant only; public API lives on `Grammar`                |
-| `src/encodedTokenAttributes.ts`  | Not ported                                                                                            | Binary token encoding not needed                                    |
+| `src/encodedTokenAttributes.ts`  | `grammar/EncodedTokenAttributes.kt`, `theme/FontStyleMask.kt` | Metadata words with Java and Kotlin decoders |
 
 ## Key design decisions
 
-### External theme resolution
+### Binary tokenization
 
-**vscode-textmate** resolves theme styles incrementally inside the tokenizer: as each scope is pushed onto the stack, `IThemeProvider.themeMatch()` is called and the result is encoded into `tokenAttributes` on the `AttributedScopeStack`. Consumers get pre-resolved style bits from the token output.
+`Grammar.tokenizeLine2` runs the same matching loop and deadline checks as `tokenizeLine`.
+The binary accumulator emits start/metadata pairs in an `IntArray`. For each span, `LineMetadata`
+reuses the common prefix of the previous scope path and computes only the changed suffix.
+Overrides apply to the output word. No metadata is carried in the parser state, so a caller
+can alternate formats or change the configuration on the same grammar between lines.
+Adjacent spans with equal words merge except on lines containing right-to-left text.
 
-**KotlinTextMate** does not do this. The tokenizer produces tokens with raw scope names (`List<String>`). Theme resolution happens externally — `Theme.match(scopes)` is called by `CodeHighlighter` in the compose-ui module.
+### Theme resolution
 
-**Why:** This cleanly separates tokenization from theming. The tokenizer is theme-agnostic. Switching themes does not require retokenization — just re-running `Theme.match()` on the existing tokens. The `AttributedScopeStack.tokenAttributes` field is carried forward at `0` and is unused. The `grammar: Any?` parameter in `pushAttributed()` is permanently unused.
+Both paths use the same trie. At each level, the most specific matching selector
+contributes its style. A parent pattern can constrain this choice, and `>` requires
+the immediate parent. Unspecified fields inherit from outer scopes. An explicit
+empty font style clears the inherited flags. Compared with 0.3.1, a more specific
+parent wins over a later general rule. Competing parent rules at a single depth
+no longer contribute separate fields.
 
-**Correctness:** vscode-textmate resolves styles as innermost-scope-last (incremental push). Our `match()` iterates scopes outermost-to-innermost with rules sorted ascending (least-specific first), achieving identical last-writer-wins semantics. Tested against Dark+/Light+ themes with matching results.
+Compose calls `Theme.match(scopes)` on text tokens. Consumers that keep those scopes
+can apply a different theme without parsing the text again. Packed output binds
+one theme to the configuration for the call. If a caller changes the theme or
+language settings, it must regenerate its packed output and replace the corresponding
+palette, including lines whose syntax state compares equal. A grammar change
+requires a fresh parse from the first line.
+
+The palette reserves ID 0 for an unset color. The usual allocation order follows
+vscode-textmate. If a background would exceed 255, the theme reserves space for
+backgrounds first, then allocates foregrounds. Packed output inherits the nearest
+representable color for IDs above 255 (background) or 511 (foreground).
+`Theme.match(scopes)` still resolves these colors to full ARGB values.
 
 ### Graceful regex degradation
 
@@ -127,15 +140,13 @@ This departs from vscode-textmate, which stores the ID on the rule object itself
 
 Patterns containing `\A` (start-of-string) or `\G` (previous match position) need 4 regex variants (each anchor allowed or disallowed). `RegExpSource` precomputes all 4 string variants at construction time and stores them in an `AnchorCache`. `RegExpSourceList` maintains 5 compiled scanner cache slots (1 no-anchor + 4 anchor combinations). This avoids regex recompilation during the hot tokenization loop.
 
-### `\n` appending and stripping
+### Line boundaries
 
-The tokenizer appends `\n` to every line before tokenization (matching vscode-textmate). `lineLength` includes the `\n`. `beginRuleCapturedEOL` compares against this length. `LineTokens.getResult()` strips the trailing newline token if its `startIndex == lineLength - 1`. The last real token's `endIndex` may exceed the original line length when the last character and `\n` share the same scope — this matches vscode-textmate behavior; consumers using `substring` get silent clamping.
-
-### Theme `match()` — all scopes, ascending sort, last-writer-wins
-
-Rules are sorted least-specific first (by scope depth, parent scope count, then file order). `match()` iterates all scopes from outermost to innermost, checking every rule. Last write to each attribute (foreground, background, fontStyle) wins. This naturally handles independent attributes from different rules (e.g., bold from a parent scope, color from a child scope).
-
-**Loop nesting order matters:** scope-outer/rule-inner is correct. rule-outer/scope-inner with break gives wrong results when rules match at different stack positions.
+Pass a line without its terminator. The tokenizer adds one newline for grammar rules
+that match the end of the line. A text token can include this newline at its end, so
+clamp `endIndex` to the input length before taking a substring. The binary path
+omits spans starting at the synthetic newline. For an empty line it returns one
+pair at offset zero using the final scope path.
 
 ## Thread safety
 
@@ -146,7 +157,7 @@ vscode-textmate is single-threaded (JavaScript), so synchronization and immutabl
 - `Registry` — concurrent `loadGrammar` calls for the same scope share one result. `addGrammar` invalidates cached entries for that scope. `GrammarSource` and cross-grammar lookups run outside the registry lock. If a loader needs a grammar that is waiting on that loader, the cyclic dependency fails with an `IllegalStateException`.
 - `Grammar` — rule preparation (root compilation, external grammar and injection lookup) runs once lazily under a lock and is published as an immutable snapshot. Tokenization reads only that snapshot. Rule regex caches use safe publication; rules whose end/while pattern depends on backreferences synchronize source updates and compilation per rule.
 - `StateStack`, `StateStackImpl` — immutable linked lists. `resetForLine()` returns a stack with transient positions cleared without mutating shared frames; `clone()` returns `this` because the stack is immutable. The same `prevState` can be reused concurrently for different tokenizations.
-- `Theme` — fully immutable after construction
+- `Theme` and `TokenMetadataConfig` have immutable inputs and thread-safe lookup caches.
 - `ScopeStack`, `AttributedScopeStack` — immutable linked lists
 - `CompiledRule`, `JoniOnigScanner` — no mutable state during matching
 - `OnigString` — effectively immutable (`byteToCharOffsets` is `lazy` with synchronized default)
@@ -168,7 +179,7 @@ vscode-textmate is single-threaded (JavaScript), so synchronization and immutabl
 
 **Graceful degradation.** The sentinel pattern mechanism is well-designed: unsupported regex patterns silently become no-ops, indices stay stable, and the count is tracked for testing. Only 1 out of ~4500 patterns across 4 grammars degrades.
 
-**External theme resolution.** Separating tokenization from theming was the right call. The tokenizer is simpler, themes can be switched without retokenizing, and the compose-ui module stays thin (~60 lines in `CodeHighlighter`).
+**Shared parser.** Compose can keep scope boundaries while editors can consume packed attributes from the same grammar.
 
 **Test infrastructure.** Dual conformance testing (64 first-mate tests + 4 golden snapshot tests) against two independent reference implementations provides strong correctness guarantees, plus dedicated injection/scope-selector tests (`InjectionSelectorParserTest`, `InjectionGrammarTest`). The sentinel regression test catches regex engine issues early.
 
@@ -188,4 +199,4 @@ vscode-textmate is single-threaded (JavaScript), so synchronization and immutabl
 
 **Observability for degraded patterns.** The sentinel count is `internal` — consumers have no way to know why certain syntax isn't highlighted. An optional diagnostic callback or a public `diagnostics()` method would help integrators debug grammar issues.
 
-**compose-ui tests.** The compose-ui module has zero tests. `CodeHighlighter` (token→AnnotatedString conversion) is testable without an Android emulator and should have unit tests covering index clamping, font style mapping, and empty-line handling.
+**Compose UI tests.** The existing tests cover state selection after a timeout. `CodeHighlighter` (token→AnnotatedString conversion) is testable without an Android emulator and should have unit tests covering index clamping, font style mapping, and empty-line handling.

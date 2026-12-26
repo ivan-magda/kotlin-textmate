@@ -1,5 +1,6 @@
 package dev.textmate.theme
 
+import dev.textmate.grammar.tokenize.ScopeStack
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -48,63 +49,57 @@ class ThemeTest {
         assertFalse(matchesScope("keyword", "keyword.control"))
     }
 
-    // --- matchesParentScopes unit tests ---
+    // --- scopePathMatchesParentScopes unit tests ---
 
     @Test
-    fun `matchesParentScopes single parent matches`() {
-        val stack = listOf("source.kotlin", "meta.class")
-        assertTrue(matchesParentScopes(stack, listOf("source.kotlin")))
-        assertTrue(matchesParentScopes(stack, listOf("meta.class")))
+    fun `scopePathMatchesParentScopes single parent matches`() {
+        val stack = ScopeStack.from("source.kotlin", "meta.class")
+        assertTrue(scopePathMatchesParentScopes(stack, listOf("source.kotlin")))
+        assertTrue(scopePathMatchesParentScopes(stack, listOf("meta.class")))
     }
 
     @Test
-    fun `matchesParentScopes prefix match with dot`() {
-        val stack = listOf("source.kotlin", "meta.class.body")
-        assertTrue(matchesParentScopes(stack, listOf("meta.class")))
-        assertTrue(matchesParentScopes(stack, listOf("meta")))
+    fun `scopePathMatchesParentScopes prefix match with dot`() {
+        val stack = ScopeStack.from("source.kotlin", "meta.class.body")
+        assertTrue(scopePathMatchesParentScopes(stack, listOf("meta.class")))
+        assertTrue(scopePathMatchesParentScopes(stack, listOf("meta")))
     }
 
     @Test
-    fun `matchesParentScopes multiple parents innermost first`() {
-        val stack = listOf("source.kotlin", "meta.class", "meta.function")
+    fun `scopePathMatchesParentScopes multiple parents innermost first`() {
+        val stack = ScopeStack.from("source.kotlin", "meta.class", "meta.function")
         // patterns are innermost-first: meta.function must be found first, then source
-        assertTrue(matchesParentScopes(stack, listOf("meta.function", "source.kotlin")))
+        assertTrue(scopePathMatchesParentScopes(stack, listOf("meta.function", "source.kotlin")))
     }
 
     @Test
-    fun `matchesParentScopes order matters`() {
-        val stack = listOf("source.kotlin", "meta.class")
-        // pattern wants meta.class innermost, then source — meta.class is at index 1 (innermost),
-        // source.kotlin at index 0 — should match
-        assertTrue(matchesParentScopes(stack, listOf("meta.class", "source.kotlin")))
-        // reversed: source.kotlin innermost — source is at index 0, meta.class at index 1,
-        // but scanning starts from lastIndex (1), so it finds source.kotlin? No — source is at 0.
-        // scan from index 1: stack[1]="meta.class" != "source.kotlin", stack[0]="source.kotlin" matches,
-        // then next pattern "meta.class" needs stackIndex < 0 → not found
-        assertFalse(matchesParentScopes(stack, listOf("source.kotlin", "meta.class")))
+    fun `scopePathMatchesParentScopes order matters`() {
+        val stack = ScopeStack.from("source.kotlin", "meta.class")
+        assertTrue(scopePathMatchesParentScopes(stack, listOf("meta.class", "source.kotlin")))
+        assertFalse(scopePathMatchesParentScopes(stack, listOf("source.kotlin", "meta.class")))
     }
 
     @Test
-    fun `matchesParentScopes not found`() {
-        val stack = listOf("source.kotlin", "meta.class")
-        assertFalse(matchesParentScopes(stack, listOf("meta.function")))
+    fun `scopePathMatchesParentScopes not found`() {
+        val stack = ScopeStack.from("source.kotlin", "meta.class")
+        assertFalse(scopePathMatchesParentScopes(stack, listOf("meta.function")))
     }
 
     @Test
-    fun `matchesParentScopes partial match fails`() {
-        val stack = listOf("source.kotlin")
+    fun `scopePathMatchesParentScopes partial match fails`() {
+        val stack = ScopeStack.from("source.kotlin")
         // two patterns but only one scope in stack
-        assertFalse(matchesParentScopes(stack, listOf("source.kotlin", "meta.class")))
+        assertFalse(scopePathMatchesParentScopes(stack, listOf("source.kotlin", "meta.class")))
     }
 
     @Test
-    fun `matchesParentScopes empty stack`() {
-        assertFalse(matchesParentScopes(emptyList(), listOf("source")))
+    fun `scopePathMatchesParentScopes empty stack`() {
+        assertFalse(scopePathMatchesParentScopes(null, listOf("source")))
     }
 
     @Test
-    fun `matchesParentScopes empty patterns`() {
-        assertTrue(matchesParentScopes(listOf("source.kotlin"), emptyList()))
+    fun `scopePathMatchesParentScopes empty patterns`() {
+        assertTrue(scopePathMatchesParentScopes(ScopeStack.from("source.kotlin"), emptyList()))
     }
 
     // --- Theme.match tests with Dark+ ---

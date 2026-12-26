@@ -8,13 +8,14 @@ import dev.textmate.grammar.rule.Rule
 import dev.textmate.grammar.rule.RuleFactory
 import dev.textmate.grammar.rule.RuleId
 import dev.textmate.grammar.tokenize.AttributedScopeStack
-import dev.textmate.grammar.tokenize.BasicScopeAttributes
-import dev.textmate.grammar.tokenize.BasicScopeAttributesProvider
+import dev.textmate.grammar.tokenize.BinaryLineTokens
 import dev.textmate.grammar.tokenize.Deadline
 import dev.textmate.grammar.tokenize.INITIAL
 import dev.textmate.grammar.tokenize.LineTokens
 import dev.textmate.grammar.tokenize.StateStack
 import dev.textmate.grammar.tokenize.StateStackImpl
+import dev.textmate.grammar.tokenize.TextLineTokens
+import dev.textmate.grammar.tokenize.TokenizeStringResult
 import dev.textmate.grammar.tokenize.deadlineFor
 import dev.textmate.grammar.tokenize.tokenizeString
 import dev.textmate.grammar.tokenize.validateTimeLimit
@@ -22,10 +23,9 @@ import dev.textmate.regex.IOnigLib
 import dev.textmate.regex.OnigScanner
 import dev.textmate.regex.OnigString
 import dev.textmate.registry.PendingLoad
-import dev.textmate.theme.NoThemeProvider
-import dev.textmate.theme.ThemeProvider
 import java.util.*
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * Main Grammar class — compiles a [RawGrammar] into rules and tokenizes lines.
@@ -40,9 +40,7 @@ public class Grammar @JvmOverloads constructor(
     private val rawGrammar: RawGrammar,
     private val onigLib: IOnigLib,
     private val grammarLookup: ((String) -> RawGrammar?)? = null,
-    private val injectionLookup: (() -> List<RawGrammar>)? = null,
-    metadataConfig: TokenMetadataConfig = TokenMetadataConfig(),
-    themeProvider: ThemeProvider? = null
+    private val injectionLookup: (() -> List<RawGrammar>)? = null
 ) : IRuleFactoryHelper, IRuleRegistryOnigLib {
 
     /** Root scope name of this grammar, matching its registry lookup key. */
@@ -56,13 +54,7 @@ public class Grammar @JvmOverloads constructor(
         java.util.Collections.unmodifiableList(types.toList())
     }.orEmpty()
 
-    internal val themeProvider: ThemeProvider = themeProvider ?: NoThemeProvider
-
-    private val basicScopeAttributesProvider = BasicScopeAttributesProvider(
-        metadataConfig.initialLanguageId,
-        metadataConfig.embeddedLanguages
-    )
-    private val tokenTypeMatchers: List<TokenTypeMatcher> = compileTokenTypeMatchers(metadataConfig.tokenTypes)
+    private val defaultMetadata by lazy { TokenMetadataConfig() }
 
     private val _includedGrammars = mutableMapOf<String, RawGrammar>()
     private val _includedRepositories = mutableMapOf<String, MutableMap<String, RawRule>>()
@@ -241,21 +233,6 @@ public class Grammar @JvmOverloads constructor(
         return rootId to repository
     }
 
-    internal fun getBasicScopeAttributes(scopeName: String?): BasicScopeAttributes =
-        basicScopeAttributesProvider.getBasicScopeAttributes(scopeName)
-
-    private fun compileTokenTypeMatchers(
-        tokenTypes: Map<String, StandardTokenType>
-    ): List<TokenTypeMatcher> {
-        val result = mutableListOf<TokenTypeMatcher>()
-        for ((selector, tokenType) in tokenTypes) {
-            for (matcher in InjectionSelectorParser.createMatchers(selector)) {
-                result.add(TokenTypeMatcher(matcher.matcher, tokenType))
-            }
-        }
-        return result
-    }
-
     @JvmOverloads
     public fun tokenizeLine(lineText: String, prevState: StateStack? = null): TokenizeLineResult =
         tokenizeLineWithDeadline(lineText, prevState) { null }
@@ -280,59 +257,64 @@ public class Grammar @JvmOverloads constructor(
         prevState: StateStack?,
         startDeadline: () -> Deadline?
     ): TokenizeLineResult {
-        val run = tokenize(lineText, prevState, emitBinaryTokens = false, startDeadline = startDeadline)
+        val tokens = TextLineTokens()
+        val result = tokenize(lineText, prevState, tokens, startDeadline)
         return TokenizeLineResult(
-            tokens = run.lineTokens.getResult(run.ruleStack, run.lineLength),
-            ruleStack = run.ruleStack,
-            stoppedEarly = run.stoppedEarly
+            tokens = tokens.getResult(result.stack, lineText.length + 1),
+            ruleStack = result.stack,
+            stoppedEarly = result.stoppedEarly
         )
     }
 
+    /**
+     * Emits UTF-16 start offsets paired with packed metadata. Pass a line without its
+     * terminator. The same [prevState] works with either output format on this grammar.
+     * Reuse [config] across lines to avoid recompiling selectors.
+     */
     @JvmOverloads
-    public fun tokenizeLine2(lineText: String, prevState: StateStack? = null): TokenizeLineResult2 {
-        val run = tokenize(lineText, prevState, emitBinaryTokens = true, startDeadline = { null })
-        return TokenizeLineResult2(
-            tokens = run.lineTokens.getBinaryResult(run.ruleStack, run.lineLength),
-            ruleStack = run.ruleStack
-        )
+    public fun tokenizeLine2(
+        lineText: String,
+        prevState: StateStack? = null,
+        config: TokenMetadataConfig = defaultMetadata
+    ): TokenizeLineResult2 = tokenizeLine2WithDeadline(lineText, prevState, config) { null }
+
+    /** Uses the same cooperative budget as [tokenizeLine]. Zero skips matching. */
+    public fun tokenizeLine2(
+        lineText: String,
+        prevState: StateStack? = null,
+        config: TokenMetadataConfig = defaultMetadata,
+        timeLimit: Duration
+    ): TokenizeLineResult2 {
+        validateTimeLimit(timeLimit)
+        return tokenizeLine2WithDeadline(lineText, prevState, config) { deadlineFor(timeLimit) }
     }
 
-    private fun createInitialState(rootId: RuleId): StateStackImpl {
-        val rootRule = getRule(rootId)
-        val rootScopeName = rootRule?.getName(null, null) ?: rootScopeName
+    /** Java overload with a non-negative budget. Omit the limit for unlimited matching. */
+    @JvmOverloads
+    public fun tokenizeLine2(
+        lineText: String,
+        prevState: StateStack?,
+        config: TokenMetadataConfig = defaultMetadata,
+        timeLimitMillis: Long
+    ): TokenizeLineResult2 = tokenizeLine2(lineText, prevState, config, timeLimitMillis.milliseconds)
 
-        val defaultAttributes = basicScopeAttributesProvider.getDefaultAttributes()
-        val defaultStyle = themeProvider.getDefaults()
-        val initialMetadata = EncodedTokenAttributes.EMPTY.with(
-            languageId = defaultAttributes.languageId,
-            tokenType = defaultAttributes.tokenType,
-            fontStyle = defaultStyle.fontStyle,
-            foreground = defaultStyle.foregroundId.takeIf { it in 1..FOREGROUND_COLOR_ID_MAX },
-            background = defaultStyle.backgroundId.takeIf { it in 1..BACKGROUND_COLOR_ID_MAX }
-        )
-        val scopeList = AttributedScopeStack.createRootAndLookUpScopeName(
-            rootScopeName,
-            initialMetadata,
-            this
-        )
-        return StateStackImpl(
-            parent = null,
-            ruleId = rootId,
-            enterPos = -1,
-            anchorPos = -1,
-            beginRuleCapturedEOL = false,
-            endRule = null,
-            nameScopesList = scopeList,
-            contentNameScopesList = scopeList
-        )
+    internal fun tokenizeLine2WithDeadline(
+        lineText: String,
+        prevState: StateStack?,
+        config: TokenMetadataConfig,
+        startDeadline: () -> Deadline?
+    ): TokenizeLineResult2 {
+        val tokens = BinaryLineTokens(lineText, config)
+        val result = tokenize(lineText, prevState, tokens, startDeadline)
+        return TokenizeLineResult2(tokens.getResult(result.stack), result.stack, result.stoppedEarly)
     }
 
     private fun tokenize(
         lineText: String,
         prevState: StateStack?,
-        emitBinaryTokens: Boolean,
+        lineTokens: LineTokens,
         startDeadline: () -> Deadline?
-    ): TokenizationRun {
+    ): TokenizeStringResult {
         val prepared = ensurePrepared()
         val rootId = prepared.rootId
 
@@ -341,7 +323,21 @@ public class Grammar @JvmOverloads constructor(
 
         if (prevState == null || prevState === INITIAL) {
             isFirstLine = true
-            state = createInitialState(rootId)
+
+            val rootRule = getRule(rootId)
+            val rootScopeName = rootRule?.getName(null, null) ?: rootScopeName
+
+            val scopeList = AttributedScopeStack.createRoot(rootScopeName, 0)
+            state = StateStackImpl(
+                parent = null,
+                ruleId = rootId,
+                enterPos = -1,
+                anchorPos = -1,
+                beginRuleCapturedEOL = false,
+                endRule = null,
+                nameScopesList = scopeList,
+                contentNameScopesList = scopeList
+            )
         } else {
             isFirstLine = false
             val prevStack = prevState as? StateStackImpl
@@ -351,10 +347,7 @@ public class Grammar @JvmOverloads constructor(
 
         val lineWithNewline = lineText + "\n"
         val onigLineText = createOnigString(lineWithNewline)
-        val lineLength = onigLineText.content.length
-
-        val lineTokens = LineTokens(emitBinaryTokens, lineText, tokenTypeMatchers)
-        val result = tokenizeString(
+        return tokenizeString(
             grammar = this,
             lineText = onigLineText,
             isFirstLine = isFirstLine,
@@ -364,21 +357,7 @@ public class Grammar @JvmOverloads constructor(
             checkWhile = true,
             deadline = startDeadline()
         )
-
-        return TokenizationRun(
-            lineTokens = lineTokens,
-            ruleStack = result.stack,
-            lineLength = lineLength,
-            stoppedEarly = result.stoppedEarly
-        )
     }
-
-    private data class TokenizationRun(
-        val lineTokens: LineTokens,
-        val ruleStack: StateStackImpl,
-        val lineLength: Int,
-        val stoppedEarly: Boolean
-    )
 
     private class PreparedGrammar(
         val rootId: RuleId,

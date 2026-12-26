@@ -18,12 +18,13 @@ public object ThemeReader {
      * The caller is responsible for closing the [inputStream] after this method returns.
      */
     public fun readTheme(inputStream: InputStream): Theme {
-        return readTheme(listOf(inputStream))
+        return Theme.createFromRawTheme(parseRawTheme(inputStream))
     }
 
     /**
      * Reads and merges multiple themes (base + overlays) in order.
-     * Earlier streams have lower priority; later streams override.
+     * Later streams override earlier settings. Unscoped token rules take
+     * precedence over editor colors across the merged theme.
      *
      * The caller is responsible for closing the streams after this method returns.
      */
@@ -42,7 +43,8 @@ public object ThemeReader {
             if (raw.name != null) themeName = raw.name
 
             for (rule in parseTheme(raw)) {
-                allRules.add(rule.copy(index = globalIndex++))
+                // Editor defaults sort before all unscoped token rules, even across files.
+                allRules.add(if (rule.index == DEFAULT_THEME_RULE_INDEX) rule else rule.copy(index = globalIndex++))
             }
         }
 
@@ -58,41 +60,35 @@ public object ThemeReader {
 internal fun parseScopeField(scope: Any?): List<String> {
     return when (scope) {
         null -> listOf("")
-        is String -> {
-            val trimmed = scope.trim(',')
-            trimmed.split(",").map { it.trim() }.filter { it.isNotEmpty() }.ifEmpty { listOf("") }
-        }
+        is String -> scope.split(",").map { it.trim() }.filter { it.isNotEmpty() }.ifEmpty { listOf("") }
         is List<*> -> scope.filterIsInstance<String>()
         else -> listOf("")
     }
 }
 
+private val HEX_COLOR = Regex("#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})")
 private const val HEX_RGB_LEN = 6
-private const val HEX_RGBA_LEN = 8
-private const val BYTE_MASK = 0xFFL
-private const val SHIFT_RED = 24
-private const val SHIFT_GREEN = 16
-private const val SHIFT_BLUE = 8
 private const val OPAQUE_ALPHA = 0xFF000000L
+private const val BYTE_MASK = 0xFFL
+private const val ALPHA_SHIFT = 24
+private const val BYTE_BITS = 8
 
-internal fun isValidHexColor(hex: String): Boolean = parseHexColor(hex) != null
+internal fun isValidHexColor(hex: String): Boolean = HEX_COLOR.matches(hex)
 
 @Suppress("MagicNumber") // 16 = hex radix
 internal fun parseHexColor(hex: String): Long? {
-    if (!hex.startsWith("#")) return null
+    if (!isValidHexColor(hex)) return null
     val digits = hex.substring(1)
-    return when (digits.length) {
-        HEX_RGB_LEN -> digits.toLongOrNull(16)?.let { rgb -> OPAQUE_ALPHA or rgb }
-
-        HEX_RGBA_LEN -> digits.toLongOrNull(16)?.let { rrggbbaa ->
-            val rr = (rrggbbaa shr SHIFT_RED) and BYTE_MASK
-            val gg = (rrggbbaa shr SHIFT_GREEN) and BYTE_MASK
-            val bb = (rrggbbaa shr SHIFT_BLUE) and BYTE_MASK
-            val aa = rrggbbaa and BYTE_MASK
-            (aa shl SHIFT_RED) or (rr shl SHIFT_GREEN) or (gg shl SHIFT_BLUE) or bb
-        }
-
-        else -> null
+    val expanded = if (digits.length < HEX_RGB_LEN) {
+        buildString { for (digit in digits) append(digit).append(digit) }
+    } else {
+        digits
+    }
+    val value = expanded.toLong(16)
+    return if (expanded.length == HEX_RGB_LEN) {
+        OPAQUE_ALPHA or value
+    } else {
+        ((value and BYTE_MASK) shl ALPHA_SHIFT) or (value ushr BYTE_BITS)
     }
 }
 
@@ -100,7 +96,7 @@ internal fun parseFontStyleMask(fontStyle: String?): FontStyleMask? {
     if (fontStyle == null) return null
     var bits = 0
     for (segment in fontStyle.split(" ")) {
-        when (segment) {
+        when (segment.lowercase()) {
             "italic" -> bits = bits or FontStyleMask.ITALIC.bits
             "bold" -> bits = bits or FontStyleMask.BOLD.bits
             "underline" -> bits = bits or FontStyleMask.UNDERLINE.bits
@@ -109,6 +105,3 @@ internal fun parseFontStyleMask(fontStyle: String?): FontStyleMask? {
     }
     return FontStyleMask(bits)
 }
-
-internal fun parseFontStyle(fontStyle: String?): Set<FontStyle>? =
-    parseFontStyleMask(fontStyle)?.toSet()

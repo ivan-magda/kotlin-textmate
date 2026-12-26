@@ -2,14 +2,17 @@ package dev.textmate.theme
 
 import dev.textmate.grammar.EncodedTokenAttributes
 import dev.textmate.grammar.Grammar
+import dev.textmate.grammar.StandardTokenType
+import dev.textmate.grammar.TokenMetadataConfig
 import dev.textmate.grammar.raw.RawGrammar
 import dev.textmate.grammar.raw.RawRule
 import dev.textmate.regex.JoniOnigLib
-import dev.textmate.registry.GrammarSource
 import dev.textmate.registry.Registry
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 class GrammarThemeIntegrationTest {
 
@@ -52,70 +55,79 @@ class GrammarThemeIntegrationTest {
         )
     )
 
-    private fun grammarWithTheme(theme: Theme): Grammar {
-        val registry = Registry(GrammarSource { null }, JoniOnigLib(), theme)
-        registry.addGrammar(rawGrammar())
-        return registry.loadGrammar("source.test")
-            ?: error("Grammar not found")
-    }
-
     @Test
-    fun `token metadata receives theme defaults when no rule matches scopes`() {
-        val theme = Theme.createFromRawTheme(
+    fun `one grammar can reuse the same state for different palettes`() {
+        val grammar = requireNotNull(Registry({ rawGrammar() }).loadGrammar("source.test"))
+        val first = theme()
+        val second = Theme.createFromRawTheme(
             RawTheme(colors = mapOf("editor.foreground" to "#112233", "editor.background" to "#445566"))
         )
-        val grammar = Grammar(
-            rootScopeName = "source.test",
-            rawGrammar = RawGrammar(scopeName = "source.test", patterns = emptyList()),
-            onigLib = JoniOnigLib(),
-            themeProvider = theme
+        val config = TokenMetadataConfig(7).withTheme(first)
+        val other = config.withTheme(second)
+        val open = grammar.tokenizeLine2("/*", config = config)
+        val plain = grammar.tokenizeLine("word", open.ruleStack)
+        val text = grammar.tokenizeLine2("word", open.ruleStack, other)
+        val word = EncodedTokenAttributes(text.tokens[1])
+
+        assertEquals(plain.ruleStack, text.ruleStack)
+        assertEquals(7, word.languageId)
+        assertEquals(StandardTokenType.COMMENT, word.tokenType)
+        assertEquals(FontStyleMask.NONE, word.fontStyle)
+        assertEquals("#112233", second.getColor(word.foreground))
+        assertEquals("#445566", second.getColor(word.background))
+
+        val restored = grammar.tokenizeLine2("word", text.ruleStack, config)
+        assertEquals("#999999", first.getColor(EncodedTokenAttributes(restored.tokens[1]).foreground))
+        assertEquals(1, grammar.tokenizeLine("*/", restored.ruleStack).ruleStack.depth)
+    }
+
+    @Test
+    fun `parent selectors update the foreground and can clear an inherited font style`() {
+        val grammar = Grammar("source.test", rawGrammar(), JoniOnigLib())
+        val theme = theme()
+        val config = TokenMetadataConfig().withTheme(theme)
+        val word = EncodedTokenAttributes(grammar.tokenizeLine2("word", config = config).tokens[1])
+        assertEquals(FontStyleMask.BOLD, word.fontStyle)
+        assertEquals("#FF0000", theme.getColor(word.foreground))
+        assertEquals(theme.defaultBackgroundId, word.background)
+
+        val inside = grammar.tokenizeLine("/*").ruleStack
+        val inner = EncodedTokenAttributes(grammar.tokenizeLine2("plain", inside, config).tokens[1])
+        assertEquals("#00FF00", theme.getColor(inner.foreground))
+        assertEquals(FontStyleMask.NONE, inner.fontStyle)
+        assertEquals("#222222", theme.getColor(inner.background))
+    }
+
+    @Test
+    fun `concurrent configurations share a grammar without sharing colors or language IDs`() {
+        val grammar = Grammar("source.test", rawGrammar(), JoniOnigLib())
+        val state = grammar.tokenizeLine("/*").ruleStack
+        val red = theme()
+        val blue = Theme.createFromRawTheme(
+            RawTheme(settings = listOf(RawThemeSetting(scope = "comment", settings = RawThemeStyle("#0000FF"))))
         )
-
-        val token = grammar.tokenizeLine("plain").tokens.single()
-        assertEquals(FontStyleMask.NONE, token.metadata.fontStyle)
-        assertEquals("#112233", theme.getColor(token.metadata.foreground))
-        assertEquals("#445566", theme.getColor(token.metadata.background))
-    }
-
-    @Test
-    fun `pushing scopes applies and inherits theme styles in text and binary metadata`() {
-        val theme = theme()
-        val grammar = grammarWithTheme(theme)
-
-        val textToken = grammar.tokenizeLine("word").tokens.single()
-        assertEquals(FontStyleMask.BOLD, textToken.metadata.fontStyle)
-        assertEquals("#FF0000", theme.getColor(textToken.metadata.foreground))
-        assertEquals("#222222", theme.getColor(textToken.metadata.background))
-
-        val binary = grammar.tokenizeLine2("word").tokens
-        assertEquals(0, binary.size % 2)
-        val binaryMetadata = EncodedTokenAttributes(binary[1])
-        assertEquals(textToken.metadata, binaryMetadata)
-
-        val inner = grammar.tokenizeLine("/*plain*/").tokens.single {
-            it.scopes.contains("keyword.inner.test")
+        val configs = listOf(TokenMetadataConfig(1).withTheme(red), TokenMetadataConfig(2).withTheme(blue))
+        val pool = Executors.newFixedThreadPool(4)
+        try {
+            val tasks = List(40) { index ->
+                Callable {
+                    val config = configs[index % 2]
+                    val result = grammar.tokenizeLine2("plain x", state, config)
+                    assertEquals(state, result.ruleStack)
+                    result.tokens.indices.step(2).map { pos ->
+                        val word = EncodedTokenAttributes(result.tokens[pos + 1])
+                        word.languageId to requireNotNull(config.theme).getColor(word.foreground)
+                    }
+                }
+            }
+            val results = pool.invokeAll(tasks, 10, TimeUnit.SECONDS)
+            results.forEachIndexed { index, result ->
+                val expected = if (index % 2 == 0) listOf(1 to "#00FF00", 1 to "#999999") else listOf(2 to "#0000FF")
+                assertEquals(expected, result.get())
+            }
+        } finally {
+            pool.shutdownNow()
         }
-        assertEquals("#00FF00", theme.getColor(inner.metadata.foreground))
-        assertEquals(FontStyleMask.NONE, inner.metadata.fontStyle)
-        assertEquals("#222222", theme.getColor(inner.metadata.background))
-    }
-
-    @Test
-    fun `registry theme changes affect already loaded grammars`() {
-        val registry = Registry(GrammarSource { null })
-        registry.addGrammar(rawGrammar())
-        val grammar = registry.loadGrammar("source.test") ?: error("Grammar not found")
-
-        val before = grammar.tokenizeLine("word").tokens.single()
-        assertEquals(0, before.metadata.foreground)
-        assertTrue(registry.getColorMap().isEmpty())
-
-        val theme = theme()
-        registry.setTheme(theme)
-
-        val after = grammar.tokenizeLine("word").tokens.single()
-        assertEquals("#FF0000", theme.getColor(after.metadata.foreground))
-        assertEquals(theme.getColorMap(), registry.getColorMap())
     }
 }
 
@@ -146,17 +158,12 @@ class ManyColorThemeTest {
             scopeName = "source.many",
             patterns = listOf(RawRule(match = "zzz", name = "overflow"))
         )
-        val grammar = Grammar(
-            rootScopeName = raw.scopeName,
-            rawGrammar = raw,
-            onigLib = JoniOnigLib(),
-            themeProvider = theme
-        )
+        val grammar = Grammar(raw.scopeName, raw, JoniOnigLib())
+        val result = grammar.tokenizeLine2("zzz", config = TokenMetadataConfig().withTheme(theme))
+        val token = EncodedTokenAttributes(result.tokens[1])
 
-        val token = grammar.tokenizeLine("zzz").tokens.single()
-
-        assertEquals("#ABCDEF", theme.getColor(token.metadata.background))
-        assertEquals("#111111", theme.getColor(token.metadata.foreground))
+        assertEquals("#ABCDEF", theme.getColor(token.background))
+        assertEquals("#111111", theme.getColor(token.foreground))
     }
 
     @Test
@@ -181,15 +188,23 @@ class ManyColorThemeTest {
             scopeName = "source.many",
             patterns = listOf(RawRule(match = "zzz", name = "bg.260"))
         )
-        val grammar = Grammar(
-            rootScopeName = raw.scopeName,
-            rawGrammar = raw,
-            onigLib = JoniOnigLib(),
-            themeProvider = theme
-        )
+        val grammar = Grammar(raw.scopeName, raw, JoniOnigLib())
+        val result = grammar.tokenizeLine2("zzz", config = TokenMetadataConfig().withTheme(theme))
+        val token = EncodedTokenAttributes(result.tokens[1])
 
-        val token = grammar.tokenizeLine("zzz").tokens.single()
+        assertEquals("#222222", theme.getColor(token.background))
+    }
 
-        assertEquals("#222222", theme.getColor(token.metadata.background))
+    @Test
+    fun `an unrepresentable foreground inherits the closest representable color`() {
+        val rules = (1..510).map { n ->
+            ParsedThemeRule("color.${n.toString().padStart(3, '0')}", null, n, null, "#%06X".format(n), null)
+        }
+        val theme = Theme.createFromParsedTheme(rules)
+        val raw = RawGrammar("source", patterns = listOf(RawRule(match = "x", name = "color.509 color.510")))
+        val grammar = Grammar(raw.scopeName, raw, JoniOnigLib())
+        val result = grammar.tokenizeLine2("x", config = TokenMetadataConfig().withTheme(theme))
+        assertEquals(511, EncodedTokenAttributes(result.tokens[1]).foreground)
+        assertEquals(0xFF0001FE, theme.match(grammar.tokenizeLine("x").tokens.first().scopes).foreground)
     }
 }

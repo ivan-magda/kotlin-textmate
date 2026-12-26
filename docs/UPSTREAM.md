@@ -23,12 +23,12 @@ words. The initial language ID is 7.
 
 - `BinaryStyleTest` checks the existing scope-based highlighter against the colors and font
   styles decoded from the upstream Dark+ and Light+ snapshots.
-- When the core API dump includes `tokenizeLine2`, Gradle also compiles the tests in
-  `src/binaryTest`. Without a theme, the port leaves color IDs unset. This test clears only
-  upstream's default foreground and background IDs before comparing the arrays.
-- When `getColorMap` is available too, `src/themedBinaryTest` compares the entire palette
-  and every word of both themed outputs. Once both APIs land, move these tests to
-  `core/src/test/kotlin` and remove the temporary source selection in `core/build.gradle.kts`.
+- `BinaryTokenizationGoldenTest` compares pairs without a theme. The port leaves color IDs
+  unset. This test clears only the upstream default foreground and background IDs.
+- `ThemedBinaryGoldenTest` compares every packed word and the entire palette with Dark+ and
+  Light+. All three test classes run in the ordinary JVM test source set, independent of the
+  API dump. Theme IDs may differ from upstream when a background ID would exceed 255.
+  See [palette limits](../ARCHITECTURE.md#theme-resolution).
 
 CI checks that the snapshots match the locked npm packages without rewriting files.
 To reproduce that check with Node.js 24, run:

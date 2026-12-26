@@ -81,25 +81,34 @@ class ThemeReaderTest {
 
     @Test
     fun `parseFontStyle null returns null`() {
-        assertNull(parseFontStyle(null))
+        assertNull(parseFontStyleMask(null))
     }
 
     @Test
     fun `parseFontStyle empty resets`() {
-        assertEquals(emptySet<FontStyle>(), parseFontStyle(""))
+        assertEquals(emptySet<FontStyle>(), parseFontStyleMask("")?.toSet())
     }
 
     @Test
     fun `parseFontStyle single values`() {
-        assertEquals(setOf(FontStyle.BOLD), parseFontStyle("bold"))
-        assertEquals(setOf(FontStyle.ITALIC), parseFontStyle("italic"))
-        assertEquals(setOf(FontStyle.UNDERLINE), parseFontStyle("underline"))
-        assertEquals(setOf(FontStyle.STRIKETHROUGH), parseFontStyle("strikethrough"))
+        assertEquals(setOf(FontStyle.BOLD), parseFontStyleMask("bold")?.toSet())
+        assertEquals(setOf(FontStyle.ITALIC), parseFontStyleMask("italic")?.toSet())
+        assertEquals(setOf(FontStyle.UNDERLINE), parseFontStyleMask("underline")?.toSet())
+        assertEquals(setOf(FontStyle.STRIKETHROUGH), parseFontStyleMask("strikethrough")?.toSet())
     }
 
     @Test
     fun `parseFontStyle combined`() {
-        assertEquals(setOf(FontStyle.BOLD, FontStyle.ITALIC), parseFontStyle("bold italic"))
+        assertEquals(setOf(FontStyle.BOLD, FontStyle.ITALIC), parseFontStyleMask("bold italic")?.toSet())
+    }
+
+    @Test
+    fun `unscoped token defaults override editor colors across theme files`() {
+        val base = """{"settings":[{"settings":{"foreground":"#112233","fontStyle":"Bold"}}]}"""
+        val overlay = """{"colors":{"editor.foreground":"#445566","editor.background":"#789ABC"}}"""
+        val theme = ThemeReader.readTheme(base.byteInputStream(), overlay.byteInputStream())
+
+        assertEquals(ResolvedStyle(0xFF112233, 0xFF789ABC, setOf(FontStyle.BOLD)), theme.defaultStyle)
     }
 }
 

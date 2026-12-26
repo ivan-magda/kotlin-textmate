@@ -5,8 +5,7 @@ import dev.textmate.grammar.tokenize.StateStack
 public data class Token(
     public val startIndex: Int,
     public val endIndex: Int,
-    public val scopes: List<String>,
-    public val metadata: EncodedTokenAttributes = EncodedTokenAttributes.EMPTY
+    public val scopes: List<String>
 )
 
 /**
@@ -39,10 +38,11 @@ public data class TokenizeLineResult @JvmOverloads constructor(
  * implicit: each token ends at the next token's start index, or at the original
  * line length for the last token.
  *
- * This is a plain class rather than a data class because [IntArray] equality
- * compares references, not contents.
+ * The caller owns the array. [stoppedEarly] means that [ruleStack] represents the cutoff.
+ * The remaining text uses the scope at that point, just as in [TokenizeLineResult].
  */
 public class TokenizeLineResult2(
     public val tokens: IntArray,
-    public val ruleStack: StateStack
+    public val ruleStack: StateStack,
+    public val stoppedEarly: Boolean
 )

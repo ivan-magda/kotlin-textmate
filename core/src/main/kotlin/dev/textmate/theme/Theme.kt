@@ -1,6 +1,7 @@
 package dev.textmate.theme
 
 import dev.textmate.grammar.tokenize.ScopeStack
+import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 
 public enum class FontStyle { ITALIC, BOLD, UNDERLINE, STRIKETHROUGH }
@@ -17,81 +18,120 @@ public data class ResolvedStyle(
  * [foreground] and [background] are raw hex color strings, or null when absent.
  * A null [fontStyle] means the rule did not specify a font style.
  */
-public data class ParsedThemeRule(
-    public val scope: String,
-    public val parentScopes: List<String>?,
-    public val index: Int,
-    public val fontStyle: FontStyleMask?,
-    public val foreground: String?,
-    public val background: String?
+internal data class ParsedThemeRule(
+    val scope: String,
+    val parentScopes: List<String>?,
+    val index: Int,
+    val fontStyle: FontStyleMask?,
+    val foreground: String?,
+    val background: String?
 )
 
 /**
  * A compiled theme that resolves TextMate scope stacks to styles.
  * Port of `Theme` from vscode-textmate `theme.ts`.
  */
-public class Theme internal constructor(
+public class Theme private constructor(
     public val name: String,
-    private val colorMap: ColorMap,
+    colorMap: ColorMap,
     private val defaults: StyleAttributes,
     private val root: ThemeTrieElement
-) : ThemeProvider {
+) {
 
+    private val palette = Collections.unmodifiableList(colorMap.getColorMap())
+    private val argb = LongArray(palette.size) { parseHexColor(palette[it]) ?: FALLBACK_COLOR_ARGB }
     private val cachedMatchRoot = ConcurrentHashMap<String, List<ThemeTrieElementRule>>()
 
-    /** Backwards-compatible ARGB default style derived from [getDefaults]. */
+    /** Palette index of the default editor background. */
+    public val defaultBackgroundId: Int get() = defaults.backgroundId
+
+    /** Style for an empty scope stack. */
     public val defaultStyle: ResolvedStyle = ResolvedStyle(
-        foreground = resolveColorId(defaults.foregroundId, defaults.foregroundId),
-        background = resolveColorId(defaults.backgroundId, defaults.backgroundId),
+        foreground = argb[defaults.foregroundId],
+        background = argb[defaults.backgroundId],
         fontStyle = (defaults.fontStyle ?: FontStyleMask.NONE).toSet()
     )
 
-    public companion object {
-        public fun createFromRawTheme(source: RawTheme?, colorMap: List<String>? = null): Theme =
-            createFromParsedTheme(parseTheme(source), colorMap, source?.name.orEmpty())
+    internal companion object {
+        @JvmSynthetic
+        fun createFromRawTheme(source: RawTheme?): Theme =
+            createFromParsedTheme(parseTheme(source), source?.name.orEmpty())
 
-        public fun createFromParsedTheme(
+        @JvmSynthetic
+        fun createFromParsedTheme(
             source: List<ParsedThemeRule>,
-            colorMap: List<String>? = null,
             name: String = ""
-        ): Theme = resolveParsedThemeRules(source, colorMap, name)
-    }
+        ): Theme {
+            val sortedRules = source.sortedWith(::compareParsedRules)
 
-    public fun getColorMap(): List<String> = colorMap.getColorMap()
+            var defaultFontStyle = FontStyleMask.NONE
+            var defaultForeground = "#000000"
+            var defaultBackground = "#FFFFFF"
 
-    public fun getColor(colorId: Int): String? = colorMap.getColor(colorId)
-
-    override fun getDefaults(): StyleAttributes = defaults
-
-    override fun themeMatch(scopePath: ScopeStack): StyleAttributes? = match(scopePath)
-
-    /**
-     * Resolves the theme rule for [scopePath]. Returns defaults for a null path
-     * and an attribute set with unset fields when no rule matches the leaf scope.
-     */
-    public fun match(scopePath: ScopeStack?): StyleAttributes? =
-        if (scopePath == null) {
-            defaults
-        } else {
-            val scopeName = scopePath.scopeName
-            val matchingTrieElements = cachedMatchRoot.computeIfAbsent(scopeName) {
-                root.match(scopeName)
+            var ruleIndex = 0
+            while (ruleIndex < sortedRules.size && sortedRules[ruleIndex].scope.isEmpty()) {
+                val incomingDefaults = sortedRules[ruleIndex++]
+                incomingDefaults.fontStyle?.let { defaultFontStyle = it }
+                incomingDefaults.foreground?.let { defaultForeground = it }
+                incomingDefaults.background?.let { defaultBackground = it }
             }
-            matchingTrieElements.firstOrNull { rule ->
-                scopePathMatchesParentScopes(scopePath.parent, rule.parentScopes)
-            }?.let { rule ->
-                StyleAttributes(
-                    fontStyle = rule.fontStyle,
-                    foregroundId = rule.foreground,
-                    backgroundId = rule.background
+
+            val rules = sortedRules.subList(ruleIndex, sortedRules.size)
+            val resolvedColorMap = ColorMap.forRules(defaultForeground, defaultBackground, rules)
+            val defaults = StyleAttributes(
+                fontStyle = defaultFontStyle,
+                foregroundId = resolvedColorMap.getId(defaultForeground),
+                backgroundId = resolvedColorMap.getId(defaultBackground)
+            )
+
+            val root = ThemeTrieElement(
+                ThemeTrieElementRule(
+                    scopeDepth = 0,
+                    parentScopes = emptyList(),
+                    style = StyleAttributes(fontStyle = null, foregroundId = 0, backgroundId = 0)
+                )
+            )
+
+            for (rule in rules) {
+                root.insert(
+                    scopeDepth = 0,
+                    scope = rule.scope,
+                    parentScopes = rule.parentScopes,
+                    style = StyleAttributes(
+                        fontStyle = rule.fontStyle,
+                        foregroundId = resolvedColorMap.getId(rule.foreground),
+                        backgroundId = resolvedColorMap.getId(rule.background)
+                    )
                 )
             }
+
+            return Theme(name, resolvedColorMap, defaults, root)
         }
+    }
 
     /**
-     * Compatibility resolver that returns fully resolved ARGB colors for a
-     * complete scope stack, simulating sequential scope pushes like tokenization.
+     * Read-only palette indexed by the color IDs in packed tokens. Slot zero is empty.
+     * Colors keep the CSS forms #RGB, #RGBA, #RRGGBB or #RRGGBBAA, with alpha last.
      */
+    public fun getColorMap(): List<String> = palette
+
+    /** Returns a CSS color from [getColorMap], or null for the reserved ID zero and unknown IDs. */
+    public fun getColor(colorId: Int): String? = palette.getOrNull(colorId)?.takeIf { it.isNotEmpty() }
+
+    @JvmSynthetic
+    internal fun getDefaults(): StyleAttributes = defaults
+
+    /** A leaf contributes only its own attributes. Every trie node has an unconditional fallback. */
+    @JvmSynthetic
+    internal fun match(scopePath: ScopeStack?): StyleAttributes {
+        if (scopePath == null) return defaults
+        val candidates = cachedMatchRoot.computeIfAbsent(scopePath.scopeName) { root.match(it) }
+        return candidates.first { rule ->
+            scopePathMatchesParentScopes(scopePath.parent, rule.parentScopes)
+        }.style
+    }
+
+    /** Resolves a full scope path to ARGB colors, including colors outside the packed ID range. */
     public fun match(scopes: List<String>): ResolvedStyle {
         if (scopes.isEmpty()) return defaultStyle
 
@@ -102,24 +142,17 @@ public class Theme internal constructor(
 
         for (scope in scopes) {
             path = path?.push(scope) ?: ScopeStack(null, scope)
-            val style = match(path) ?: continue
+            val style = match(path)
             style.fontStyle?.let { fontStyle = it }
             if (style.foregroundId != 0) foregroundId = style.foregroundId
             if (style.backgroundId != 0) backgroundId = style.backgroundId
         }
 
         return ResolvedStyle(
-            foreground = resolveColorId(foregroundId, defaults.foregroundId),
-            background = resolveColorId(backgroundId, defaults.backgroundId),
+            foreground = argb[foregroundId],
+            background = argb[backgroundId],
             fontStyle = fontStyle.toSet()
         )
-    }
-
-    private fun resolveColorId(colorId: Int, fallbackId: Int): Long {
-        val hex = colorMap.getColor(colorId)
-            ?: colorMap.getColor(fallbackId)
-            ?: "#000000"
-        return parseHexColor(hex) ?: FALLBACK_COLOR_ARGB
     }
 }
 
@@ -179,68 +212,8 @@ private fun appendSettingRules(
     }
 }
 
-private const val DEFAULT_THEME_RULE_INDEX = -1
+internal const val DEFAULT_THEME_RULE_INDEX = -1
 private const val FALLBACK_COLOR_ARGB = 0xFF000000L
-
-private fun resolveParsedThemeRules(
-    parsedThemeRules: List<ParsedThemeRule>,
-    colorMap: List<String>?,
-    name: String
-): Theme {
-    val sortedRules = parsedThemeRules.sortedWith(::compareParsedRules)
-
-    var defaultFontStyle = FontStyleMask.NONE
-    var defaultForeground = "#000000"
-    var defaultBackground = "#FFFFFF"
-
-    var ruleIndex = 0
-    while (ruleIndex < sortedRules.size && sortedRules[ruleIndex].scope.isEmpty()) {
-        val incomingDefaults = sortedRules[ruleIndex++]
-        incomingDefaults.fontStyle?.let { defaultFontStyle = it }
-        incomingDefaults.foreground?.let { defaultForeground = it }
-        incomingDefaults.background?.let { defaultBackground = it }
-    }
-
-    val resolvedColorMap = ColorMap(colorMap)
-    val defaults = StyleAttributes(
-        fontStyle = defaultFontStyle,
-        foregroundId = resolvedColorMap.getId(defaultForeground),
-        backgroundId = resolvedColorMap.getId(defaultBackground)
-    )
-
-    // Background IDs are stored in 8 bits, while foreground IDs get 9 bits.
-    // Register backgrounds first so a large theme's backgrounds stay in range
-    // even when many foreground colors are defined.
-    for (index in ruleIndex until sortedRules.size) {
-        sortedRules[index].background?.let { resolvedColorMap.getId(it) }
-    }
-
-    val root = ThemeTrieElement(
-        ThemeTrieElementRule(
-            scopeDepth = 0,
-            parentScopes = emptyList(),
-            fontStyle = null,
-            foreground = 0,
-            background = 0
-        )
-    )
-
-    for (index in ruleIndex until sortedRules.size) {
-        val rule = sortedRules[index]
-        root.insert(
-            scopeDepth = 0,
-            scope = rule.scope,
-            parentScopes = rule.parentScopes,
-            style = StyleAttributes(
-                fontStyle = rule.fontStyle,
-                foregroundId = resolvedColorMap.getId(rule.foreground),
-                backgroundId = resolvedColorMap.getId(rule.background)
-            )
-        )
-    }
-
-    return Theme(name, resolvedColorMap, defaults, root)
-}
 
 private fun compareParsedRules(a: ParsedThemeRule, b: ParsedThemeRule): Int {
     val scopeComparison = a.scope.compareTo(b.scope)
@@ -322,11 +295,3 @@ internal fun scopePathMatchesParentScopes(
     }
     return valid
 }
-
-/**
- * Compatibility wrapper for parent-scope matching with an outermost-to-innermost
- * stack and innermost-first patterns.
- */
-internal fun matchesParentScopes(parentStack: List<String>, parentPatterns: List<String>): Boolean =
-    parentPatterns.isEmpty() ||
-        (ScopeStack.push(null, parentStack)?.let { scopePathMatchesParentScopes(it, parentPatterns) } == true)

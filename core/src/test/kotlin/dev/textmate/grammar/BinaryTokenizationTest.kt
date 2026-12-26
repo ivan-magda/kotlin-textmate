@@ -1,211 +1,183 @@
 package dev.textmate.grammar
 
-import dev.textmate.grammar.raw.GrammarReader
+import dev.textmate.conformance.ConformanceTestSupport
 import dev.textmate.grammar.raw.RawGrammar
 import dev.textmate.grammar.raw.RawRule
+import dev.textmate.grammar.tokenize.StateStack
 import dev.textmate.regex.JoniOnigLib
+import dev.textmate.registry.Registry
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BinaryTokenizationTest {
 
-    private fun grammar(
-        initialLanguageId: Int = 0,
-        embeddedLanguages: Map<String, Int> = emptyMap(),
-        tokenTypes: Map<String, StandardTokenType> = emptyMap()
-    ): Grammar {
-        val rawGrammar = RawGrammar(
-            scopeName = "source.test",
-            patterns = listOf(
-                RawRule(
-                    begin = "/\\*",
-                    end = "\\*/",
-                    name = "comment.block.test",
-                    patterns = listOf(
-                        RawRule(match = "\"[^\"]*\"", name = "string.quoted.test")
-                    )
-                ),
-                RawRule(match = "\"[^\"]*\"", name = "string.quoted.test"),
-                RawRule(match = "\\bregex\\b", name = "regex.test"),
-                RawRule(match = "\\bword\\b", name = "keyword.test"),
-                RawRule(match = "\\bother\\b", name = "identifier.test"),
-                RawRule(match = "א+", name = "identifier.rtl"),
-                RawRule(match = "ב+", name = "keyword.rtl")
-            )
+    private val quoted = RawRule(match = "\"[^\"]*\"", name = "string.quoted.test")
+    private val rawGrammar = RawGrammar(
+        scopeName = "source.test",
+        patterns = listOf(
+            RawRule(
+                begin = "/\\*",
+                end = "\\*/",
+                name = "comment.block.test",
+                patterns = listOf(quoted, RawRule(match = "code", name = "meta.embedded.test"))
+            ),
+            quoted,
+            RawRule(match = "\\bregex\\b", name = "regex.test"),
+            RawRule(match = "\\bword\\b", name = "keyword.test"),
+            RawRule(match = "\\bother\\b", name = "identifier.test"),
+            RawRule(match = "א+", name = "identifier.rtl"),
+            RawRule(match = "ב+", name = "keyword.rtl")
         )
-        return Grammar(
-            rootScopeName = rawGrammar.scopeName,
-            rawGrammar = rawGrammar,
-            onigLib = JoniOnigLib(),
-            metadataConfig = TokenMetadataConfig(
-                initialLanguageId = initialLanguageId,
-                embeddedLanguages = embeddedLanguages,
-                tokenTypes = tokenTypes
-            )
-        )
-    }
+    )
+    private val grammar = Grammar(rawGrammar.scopeName, rawGrammar, JoniOnigLib())
 
     private fun IntArray.entries(): List<Pair<Int, EncodedTokenAttributes>> {
-        assertEquals("Binary token array must contain start/metadata pairs", 0, size % 2)
-        return (indices step 2).map { index ->
-            this[index] to EncodedTokenAttributes(this[index + 1])
-        }
+        assertEquals("Expected start/metadata pairs", 0, size % 2)
+        return (indices step 2).map { index -> this[index] to EncodedTokenAttributes(this[index + 1]) }
     }
 
     @Test
-    fun `binary result stores start and metadata pairs in ascending order`() {
-        val line = "\"x\"regex"
-        val entries = grammar(initialLanguageId = 7).tokenizeLine2(line).tokens.entries()
+    fun `binary pairs use UTF-16 starts and carry the initial language`() {
+        val config = TokenMetadataConfig(initialLanguageId = 7)
+        val entries = grammar.tokenizeLine2("\"😀\"regex", config = config).tokens.entries()
 
-        assertEquals(listOf(0, 3), entries.map { it.first })
-        assertEquals(StandardTokenType.STRING, entries[0].second.tokenType)
-        assertEquals(StandardTokenType.REGEX, entries[1].second.tokenType)
-        assertEquals(7, entries[0].second.languageId)
-        assertTrue(entries.all { it.first < line.length })
+        assertEquals(listOf(0, 4), entries.map { it.first })
+        assertEquals(listOf(StandardTokenType.STRING, StandardTokenType.REGEX), entries.map { it.second.tokenType })
+        assertEquals(listOf(7, 7), entries.map { it.second.languageId })
     }
 
     @Test
-    fun `merges adjacent tokens with equal metadata while normal result keeps scope boundaries`() {
-        val tokenizer = grammar()
+    fun `equal metadata merges adjacent spans without merging the text scopes`() {
         val line = "word other"
-        val normal = tokenizer.tokenizeLine(line).tokens
-        val binary = tokenizer.tokenizeLine2(line).tokens.entries()
-
-        assertTrue(normal.any { it.scopes.contains("keyword.test") })
-        assertTrue(normal.any { it.scopes.contains("identifier.test") })
-        assertTrue(normal.size > 1)
-        assertEquals(1, binary.size)
-        assertEquals(0, binary.single().first)
-        assertEquals(StandardTokenType.OTHER, binary.single().second.tokenType)
+        val normal = grammar.tokenizeLine(line)
+        val binary = grammar.tokenizeLine2(line)
+        assertEquals(listOf("keyword.test", "source.test", "identifier.test"), normal.tokens.map { it.scopes.last() })
+        assertArrayEquals(intArrayOf(0, 0), binary.tokens)
     }
 
     @Test
-    fun `token type overrides affect merge decisions`() {
-        val line = "word other"
-        val plain = grammar().tokenizeLine2(line).tokens.entries()
-        val overridden = grammar(
-            tokenTypes = mapOf("keyword.test" to StandardTokenType.STRING)
-        ).tokenizeLine2(line).tokens.entries()
+    fun `type overrides can both split and merge adjacent spans`() {
+        val split = TokenMetadataConfig(tokenTypes = mapOf("keyword.test" to StandardTokenType.STRING))
+        val entries = grammar.tokenizeLine2("word other", config = split).tokens.entries()
+        assertEquals(listOf(0, 4), entries.map { it.first })
+        assertEquals(listOf(StandardTokenType.STRING, StandardTokenType.OTHER), entries.map { it.second.tokenType })
 
-        assertEquals(1, plain.size)
-        assertEquals(listOf(0, 4), overridden.map { it.first })
-        assertEquals(StandardTokenType.STRING, overridden[0].second.tokenType)
-        assertEquals(StandardTokenType.OTHER, overridden[1].second.tokenType)
+        val merge = TokenMetadataConfig(tokenTypes = mapOf("source.test" to StandardTokenType.STRING))
+        val merged = grammar.tokenizeLine2("word regex", config = merge).tokens.entries().single()
+        assertEquals(0, merged.first)
+        assertEquals(StandardTokenType.STRING, merged.second.tokenType)
     }
 
     @Test
-    fun `overrides that give every token the same type merge into one entry`() {
-        val entries = grammar(
-            tokenTypes = mapOf("source.test" to StandardTokenType.STRING)
-        ).tokenizeLine2("word other").tokens.entries()
+    fun `last matching selector wins and partial scope segments do not match`() {
+        val ancestor = "source.test string.quoted" to StandardTokenType.REGEX
+        val general = "source.test" to StandardTokenType.COMMENT
+        val partial = "string.quote" to StandardTokenType.OTHER
+        val specificLast = TokenMetadataConfig(tokenTypes = linkedMapOf(general, ancestor, partial))
+        val generalLast = TokenMetadataConfig(tokenTypes = linkedMapOf(ancestor, general, partial))
 
-        assertEquals(1, entries.size)
-        assertEquals(0, entries.single().first)
-        assertEquals(StandardTokenType.STRING, entries.single().second.tokenType)
+        val first = grammar.tokenizeLine2("\"x\"", config = specificLast).tokens.entries().single()
+        val second = grammar.tokenizeLine2("\"x\"", config = generalLast).tokens.entries().single()
+        assertEquals(StandardTokenType.REGEX, first.second.tokenType)
+        assertEquals(StandardTokenType.COMMENT, second.second.tokenType)
     }
 
     @Test
-    fun `empty line returns one token at zero with initial metadata`() {
-        val entries = grammar(initialLanguageId = 7).tokenizeLine2("").tokens.entries()
-
-        assertEquals(1, entries.size)
-        assertEquals(0, entries.single().first)
-        assertEquals(7, entries.single().second.languageId)
-        assertEquals(StandardTokenType.OTHER, entries.single().second.tokenType)
-    }
-
-    @Test
-    fun `empty line inside block comment uses final stack metadata`() {
-        val tokenizer = grammar(initialLanguageId = 7)
-        val first = tokenizer.tokenizeLine2("/*")
-        val second = tokenizer.tokenizeLine2("", first.ruleStack).tokens.entries()
-
-        assertEquals(1, second.size)
-        assertEquals(0, second.single().first)
-        assertEquals(7, second.single().second.languageId)
-        assertEquals(StandardTokenType.COMMENT, second.single().second.tokenType)
-    }
-
-    @Test
-    fun `empty line fallback applies token type overrides`() {
-        val tokenizer = grammar(
-            tokenTypes = mapOf("comment.block.test" to StandardTokenType.STRING)
+    fun `empty lines use the active scopes with the current output settings`() {
+        val initial = TokenMetadataConfig(initialLanguageId = 7)
+        val override = TokenMetadataConfig(
+            initialLanguageId = 9,
+            tokenTypes = mapOf("comment.block" to StandardTokenType.STRING)
         )
-        val first = tokenizer.tokenizeLine2("/*")
-        val second = tokenizer.tokenizeLine2("", first.ruleStack).tokens.entries()
+        assertArrayEquals(intArrayOf(0, 7), grammar.tokenizeLine2("", config = initial).tokens)
 
-        assertEquals(1, second.size)
-        assertEquals(0, second.single().first)
-        assertEquals(StandardTokenType.STRING, second.single().second.tokenType)
+        val open = grammar.tokenizeLine2("/*", config = override)
+        val retyped = grammar.tokenizeLine2("", open.ruleStack, override).tokens.entries().single()
+        val plain = grammar.tokenizeLine2("", open.ruleStack, initial).tokens.entries().single()
+        assertEquals(0, retyped.first)
+        assertEquals(StandardTokenType.STRING, retyped.second.tokenType)
+        assertEquals(9, retyped.second.languageId)
+        assertEquals(0, plain.first)
+        assertEquals(StandardTokenType.COMMENT, plain.second.tokenType)
+        assertEquals(7, plain.second.languageId)
     }
 
     @Test
-    fun `synthetic newline token is removed when it was not merged with content`() {
-        val line = "word"
-        val entries = grammar(
-            tokenTypes = mapOf("keyword.test" to StandardTokenType.STRING)
-        ).tokenizeLine2(line).tokens.entries()
-
-        assertEquals(1, entries.size)
-        assertEquals(0, entries.single().first)
-        assertEquals(StandardTokenType.STRING, entries.single().second.tokenType)
-        assertFalse(entries.any { it.first == line.length })
+    fun `synthetic newline is removed only when it starts a separate span`() {
+        val config = TokenMetadataConfig(tokenTypes = mapOf("keyword.test" to StandardTokenType.STRING))
+        val distinct = grammar.tokenizeLine2("word", config = config).tokens.entries().single()
+        assertEquals(0, distinct.first)
+        assertEquals(StandardTokenType.STRING, distinct.second.tokenType)
+        assertArrayEquals(intArrayOf(0, 0), grammar.tokenizeLine2("other").tokens)
     }
 
     @Test
-    fun `token merged with the newline is kept at its content start`() {
-        val line = "word"
-        val entries = grammar().tokenizeLine2(line).tokens.entries()
-
-        assertEquals(1, entries.size)
-        assertEquals(0, entries.single().first)
-        assertEquals(StandardTokenType.OTHER, entries.single().second.tokenType)
+    fun `RTL lines keep adjacent spans with equal metadata`() {
+        assertArrayEquals(intArrayOf(0, 0, 1, 0), grammar.tokenizeLine2("אב").tokens)
     }
 
     @Test
-    fun `RTL lines do not merge adjacent tokens with equal metadata`() {
-        val tokenizer = grammar()
-        val line = "אב"
-        val normal = tokenizer.tokenizeLine(line).tokens
-        val entries = tokenizer.tokenizeLine2(line).tokens.entries()
+    fun `text and binary modes share multiline state without leaking embedded attributes`() {
+        val config = TokenMetadataConfig(initialLanguageId = 7, embeddedLanguages = mapOf("meta.embedded" to 4))
+        val open = grammar.tokenizeLine("/*")
+        assertEquals(open.ruleStack, grammar.tokenizeLine2("/*", config = config).ruleStack)
 
-        assertEquals(2, normal.size)
-        assertEquals(listOf(0, 1), entries.map { it.first })
-        assertEquals(entries[0].second, entries[1].second)
+        val line = "a code \"x\""
+        val binary = grammar.tokenizeLine2(line, open.ruleStack, config)
+        val entries = binary.tokens.entries()
+        assertEquals(listOf(0, 2, 6, 7), entries.map { it.first })
+        assertEquals(listOf(7, 4, 7, 7), entries.map { it.second.languageId })
+        assertEquals(
+            listOf(
+                StandardTokenType.COMMENT,
+                StandardTokenType.OTHER,
+                StandardTokenType.COMMENT,
+                StandardTokenType.STRING
+            ),
+            entries.map { it.second.tokenType }
+        )
+        assertEquals(grammar.tokenizeLine(line, open.ruleStack).ruleStack, binary.ruleStack)
+
+        val close = grammar.tokenizeLine("*/ word", binary.ruleStack)
+        assertEquals(listOf("source.test", "keyword.test"), close.tokens.last().scopes)
+        assertEquals(1, close.ruleStack.depth)
     }
 
     @Test
-    fun `normal and binary tokenization produce equal rule stacks across lines`() {
-        val tokenizer = grammar(initialLanguageId = 7)
+    fun `JSON in Markdown inherits the longest language prefix until the closing fence`() {
+        val markdown = ConformanceTestSupport.loadRawGrammar("grammars/markdown.tmLanguage.json")
+        val json = ConformanceTestSupport.loadRawGrammar("grammars/JSON.tmLanguage.json")
+        val registry = Registry({ null })
+        registry.addGrammar(json)
+        registry.addGrammar(markdown)
+        val tokenizer = requireNotNull(registry.loadGrammar(markdown.scopeName))
+        val config = TokenMetadataConfig(
+            initialLanguageId = 7,
+            embeddedLanguages = mapOf("meta.embedded" to 8, "meta.embedded.block.json" to 9)
+        )
 
-        val normalFirst = tokenizer.tokenizeLine("/*")
-        val binaryFirst = tokenizer.tokenizeLine2("/*")
-        assertEquals(normalFirst.ruleStack, binaryFirst.ruleStack)
-
-        val line = "plain \"x\" */"
-        val normalSecond = tokenizer.tokenizeLine(line, normalFirst.ruleStack)
-        val binarySecond = tokenizer.tokenizeLine2(line, binaryFirst.ruleStack)
-        assertEquals(normalSecond.ruleStack, binarySecond.ruleStack)
-    }
-
-    @Test
-    fun `binary metadata matches normal tokens for a real grammar`() {
-        val rawGrammar = javaClass.classLoader.getResourceAsStream("grammars/JSON.tmLanguage.json")
-            ?.use { GrammarReader.readGrammar(it) }
-            ?: error("JSON grammar resource not found")
-        val tokenizer = Grammar(rawGrammar.scopeName, rawGrammar, JoniOnigLib())
-        val line = "{\"key\": \"value\"}"
-
-        val normal = tokenizer.tokenizeLine(line).tokens.filter { it.startIndex < line.length }
-        val decoded = tokenizer.tokenizeLine2(line).tokens.entries()
-
-        for (token in normal) {
-            val binaryToken = decoded.lastOrNull { it.first <= token.startIndex }
-                ?: error("No binary token covers index ${token.startIndex}")
-            assertEquals(token.metadata, binaryToken.second)
+        var textState: StateStack? = null
+        var binaryState: StateStack? = null
+        val lines = listOf("~~~json", "{", "\"key\":\"value\"", "}", "~~~", "plain")
+        val rows = lines.map { line ->
+            val text = tokenizer.tokenizeLine(line, textState)
+            val binary = tokenizer.tokenizeLine2(line, binaryState, config)
+            assertFalse(binary.stoppedEarly)
+            assertEquals(line, text.ruleStack, binary.ruleStack)
+            textState = text.ruleStack
+            binaryState = binary.ruleStack
+            binary.tokens.entries()
         }
-        assertTrue(decoded.all { it.first < line.length })
+
+        assertEquals(listOf(7, 9, 9, 9, 7, 7), rows.map { it.first().second.languageId })
+        val property = rows[2]
+        assertEquals(listOf(0, 5, 6), property.map { it.first })
+        assertEquals(listOf(9, 9, 9), property.map { it.second.languageId })
+        assertEquals(
+            listOf(StandardTokenType.STRING, StandardTokenType.OTHER, StandardTokenType.STRING),
+            property.map { it.second.tokenType }
+        )
     }
 }
