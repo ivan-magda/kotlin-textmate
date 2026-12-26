@@ -8,6 +8,9 @@ public class ScopeStack(
     public val parent: ScopeStack?,
     public val scopeName: String
 ) {
+    // A single grammar rule can push more than one scope.
+    internal val depth: Int = (parent?.depth ?: 0) + 1
+
     public companion object {
         public fun from(vararg segments: String): ScopeStack? {
             var result: ScopeStack? = null

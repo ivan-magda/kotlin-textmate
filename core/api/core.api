@@ -2,16 +2,23 @@ public final class dev/textmate/grammar/EncodedTokenAttributes {
 	public static final field Companion Ldev/textmate/grammar/EncodedTokenAttributes$Companion;
 	public static final synthetic fun box-impl (I)Ldev/textmate/grammar/EncodedTokenAttributes;
 	public static fun constructor-impl (I)I
+	public static final fun containsBalancedBrackets (I)Z
 	public fun equals (Ljava/lang/Object;)Z
 	public static fun equals-impl (ILjava/lang/Object;)Z
 	public static final fun equals-impl0 (II)Z
+	public static final fun getBackground (I)I
 	public static final fun getBackground-impl (I)I
 	public final fun getBits ()I
 	public static final fun getContainsBalancedBrackets-impl (I)Z
+	public static final fun getFontStyle (I)I
 	public static final fun getFontStyle-hXHxOWU (I)I
+	public static final fun getForeground (I)I
 	public static final fun getForeground-impl (I)I
+	public static final fun getLanguageId (I)I
 	public static final fun getLanguageId-impl (I)I
+	public static final fun getTokenType (I)Ldev/textmate/grammar/StandardTokenType;
 	public static final fun getTokenType-impl (I)Ldev/textmate/grammar/StandardTokenType;
+	public static final fun hasFontStyle (ILdev/textmate/theme/FontStyle;)Z
 	public fun hashCode ()I
 	public static fun hashCode-impl (I)I
 	public fun toString ()Ljava/lang/String;
@@ -22,15 +29,21 @@ public final class dev/textmate/grammar/EncodedTokenAttributes {
 }
 
 public final class dev/textmate/grammar/EncodedTokenAttributes$Companion {
+	public final fun containsBalancedBrackets (I)Z
+	public final fun getBackground (I)I
 	public final fun getEMPTY-4YJdi3Y ()I
+	public final fun getFontStyle (I)I
+	public final fun getForeground (I)I
+	public final fun getLanguageId (I)I
+	public final fun getTokenType (I)Ldev/textmate/grammar/StandardTokenType;
+	public final fun hasFontStyle (ILdev/textmate/theme/FontStyle;)Z
 }
 
 public final class dev/textmate/grammar/Grammar : dev/textmate/grammar/rule/IRuleFactoryHelper, dev/textmate/grammar/rule/IRuleRegistryOnigLib {
 	public fun <init> (Ljava/lang/String;Ldev/textmate/grammar/raw/RawGrammar;Ldev/textmate/regex/IOnigLib;)V
 	public fun <init> (Ljava/lang/String;Ldev/textmate/grammar/raw/RawGrammar;Ldev/textmate/regex/IOnigLib;Lkotlin/jvm/functions/Function1;)V
 	public fun <init> (Ljava/lang/String;Ldev/textmate/grammar/raw/RawGrammar;Ldev/textmate/regex/IOnigLib;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;)V
-	public fun <init> (Ljava/lang/String;Ldev/textmate/grammar/raw/RawGrammar;Ldev/textmate/regex/IOnigLib;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Ldev/textmate/grammar/TokenMetadataConfig;)V
-	public synthetic fun <init> (Ljava/lang/String;Ldev/textmate/grammar/raw/RawGrammar;Ldev/textmate/regex/IOnigLib;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Ldev/textmate/grammar/TokenMetadataConfig;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Ldev/textmate/grammar/raw/RawGrammar;Ldev/textmate/regex/IOnigLib;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun createOnigScanner (Ljava/util/List;)Ldev/textmate/regex/OnigScanner;
 	public fun createOnigString (Ljava/lang/String;)Ldev/textmate/regex/OnigString;
 	public fun getCachedRuleId-boKtvyc (Ldev/textmate/grammar/raw/RawRule;)Ldev/textmate/grammar/rule/RuleId;
@@ -48,7 +61,13 @@ public final class dev/textmate/grammar/Grammar : dev/textmate/grammar/rule/IRul
 	public final fun tokenizeLine-SxA4cEA (Ljava/lang/String;Ldev/textmate/grammar/tokenize/StateStack;J)Ldev/textmate/grammar/TokenizeLineResult;
 	public final fun tokenizeLine2 (Ljava/lang/String;)Ldev/textmate/grammar/TokenizeLineResult2;
 	public final fun tokenizeLine2 (Ljava/lang/String;Ldev/textmate/grammar/tokenize/StateStack;)Ldev/textmate/grammar/TokenizeLineResult2;
-	public static synthetic fun tokenizeLine2$default (Ldev/textmate/grammar/Grammar;Ljava/lang/String;Ldev/textmate/grammar/tokenize/StateStack;ILjava/lang/Object;)Ldev/textmate/grammar/TokenizeLineResult2;
+	public final fun tokenizeLine2 (Ljava/lang/String;Ldev/textmate/grammar/tokenize/StateStack;J)Ldev/textmate/grammar/TokenizeLineResult2;
+	public final fun tokenizeLine2 (Ljava/lang/String;Ldev/textmate/grammar/tokenize/StateStack;Ldev/textmate/grammar/TokenMetadataConfig;)Ldev/textmate/grammar/TokenizeLineResult2;
+	public final fun tokenizeLine2 (Ljava/lang/String;Ldev/textmate/grammar/tokenize/StateStack;Ldev/textmate/grammar/TokenMetadataConfig;J)Ldev/textmate/grammar/TokenizeLineResult2;
+	public static synthetic fun tokenizeLine2$default (Ldev/textmate/grammar/Grammar;Ljava/lang/String;Ldev/textmate/grammar/tokenize/StateStack;Ldev/textmate/grammar/TokenMetadataConfig;ILjava/lang/Object;)Ldev/textmate/grammar/TokenizeLineResult2;
+	public static synthetic fun tokenizeLine2$default (Ldev/textmate/grammar/Grammar;Ljava/lang/String;Ldev/textmate/grammar/tokenize/StateStack;Ldev/textmate/grammar/TokenMetadataConfig;JILjava/lang/Object;)Ldev/textmate/grammar/TokenizeLineResult2;
+	public final fun tokenizeLine2-Wn2Vu4Y (Ljava/lang/String;Ldev/textmate/grammar/tokenize/StateStack;Ldev/textmate/grammar/TokenMetadataConfig;J)Ldev/textmate/grammar/TokenizeLineResult2;
+	public static synthetic fun tokenizeLine2-Wn2Vu4Y$default (Ldev/textmate/grammar/Grammar;Ljava/lang/String;Ldev/textmate/grammar/tokenize/StateStack;Ldev/textmate/grammar/TokenMetadataConfig;JILjava/lang/Object;)Ldev/textmate/grammar/TokenizeLineResult2;
 }
 
 public final class dev/textmate/grammar/StandardTokenType : java/lang/Enum {
@@ -67,17 +86,14 @@ public final class dev/textmate/grammar/TextMateGrammar {
 }
 
 public final class dev/textmate/grammar/Token {
-	public synthetic fun <init> (IILjava/util/List;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (IILjava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (IILjava/util/List;)V
 	public final fun component1 ()I
 	public final fun component2 ()I
 	public final fun component3 ()Ljava/util/List;
-	public final fun component4-4YJdi3Y ()I
-	public final fun copy-YBgKphQ (IILjava/util/List;I)Ldev/textmate/grammar/Token;
-	public static synthetic fun copy-YBgKphQ$default (Ldev/textmate/grammar/Token;IILjava/util/List;IILjava/lang/Object;)Ldev/textmate/grammar/Token;
+	public final fun copy (IILjava/util/List;)Ldev/textmate/grammar/Token;
+	public static synthetic fun copy$default (Ldev/textmate/grammar/Token;IILjava/util/List;ILjava/lang/Object;)Ldev/textmate/grammar/Token;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getEndIndex ()I
-	public final fun getMetadata-4YJdi3Y ()I
 	public final fun getScopes ()Ljava/util/List;
 	public final fun getStartIndex ()I
 	public fun hashCode ()I
@@ -86,6 +102,8 @@ public final class dev/textmate/grammar/Token {
 
 public final class dev/textmate/grammar/TokenMetadataConfig {
 	public fun <init> ()V
+	public fun <init> (I)V
+	public fun <init> (ILjava/util/Map;)V
 	public fun <init> (ILjava/util/Map;Ljava/util/Map;)V
 	public synthetic fun <init> (ILjava/util/Map;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
@@ -116,8 +134,9 @@ public final class dev/textmate/grammar/TokenizeLineResult {
 }
 
 public final class dev/textmate/grammar/TokenizeLineResult2 {
-	public fun <init> ([ILdev/textmate/grammar/tokenize/StateStack;)V
+	public fun <init> ([ILdev/textmate/grammar/tokenize/StateStack;Z)V
 	public final fun getRuleStack ()Ldev/textmate/grammar/tokenize/StateStack;
+	public final fun getStoppedEarly ()Z
 	public final fun getTokens ()[I
 }
 
@@ -303,15 +322,14 @@ public final class dev/textmate/grammar/tokenize/AttributedScopeStack {
 	public final fun getScopeName ()Ljava/lang/String;
 	public final fun getScopeNames ()Ljava/util/List;
 	public final fun getScopePath ()Ldev/textmate/grammar/tokenize/ScopeStack;
-	public final fun getTokenAttributes-4YJdi3Y ()I
+	public final fun getTokenAttributes ()I
 	public fun hashCode ()I
-	public final fun pushAttributed (Ljava/lang/String;Ldev/textmate/grammar/Grammar;)Ldev/textmate/grammar/tokenize/AttributedScopeStack;
+	public final fun pushAttributed (Ljava/lang/String;Ljava/lang/Object;)Ldev/textmate/grammar/tokenize/AttributedScopeStack;
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class dev/textmate/grammar/tokenize/AttributedScopeStack$Companion {
-	public final fun createRoot-rjpjGLQ (Ljava/lang/String;I)Ldev/textmate/grammar/tokenize/AttributedScopeStack;
-	public final fun createRootAndLookUpScopeName-JMe73Q8 (Ljava/lang/String;ILdev/textmate/grammar/Grammar;)Ldev/textmate/grammar/tokenize/AttributedScopeStack;
+	public final fun createRoot (Ljava/lang/String;I)Ldev/textmate/grammar/tokenize/AttributedScopeStack;
 	public final fun equals (Ldev/textmate/grammar/tokenize/AttributedScopeStack;Ldev/textmate/grammar/tokenize/AttributedScopeStack;)Z
 }
 
@@ -435,8 +453,6 @@ public final class dev/textmate/registry/Registry {
 	public synthetic fun <init> (Ldev/textmate/registry/GrammarSource;Ldev/textmate/regex/IOnigLib;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun addGrammar (Ldev/textmate/grammar/raw/RawGrammar;)V
 	public final fun loadGrammar (Ljava/lang/String;)Ldev/textmate/grammar/Grammar;
-	public final fun loadGrammar (Ljava/lang/String;Ldev/textmate/grammar/TokenMetadataConfig;)Ldev/textmate/grammar/Grammar;
-	public static synthetic fun loadGrammar$default (Ldev/textmate/registry/Registry;Ljava/lang/String;Ldev/textmate/grammar/TokenMetadataConfig;ILjava/lang/Object;)Ldev/textmate/grammar/Grammar;
 }
 
 public final class dev/textmate/theme/FontStyle : java/lang/Enum {
