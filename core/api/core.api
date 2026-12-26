@@ -1,4 +1,6 @@
 public final class dev/textmate/grammar/Grammar : dev/textmate/grammar/rule/IRuleFactoryHelper, dev/textmate/grammar/rule/IRuleRegistryOnigLib {
+	public fun <init> (Ljava/lang/String;Ldev/textmate/grammar/raw/RawGrammar;Ldev/textmate/regex/IOnigLib;)V
+	public fun <init> (Ljava/lang/String;Ldev/textmate/grammar/raw/RawGrammar;Ldev/textmate/regex/IOnigLib;Lkotlin/jvm/functions/Function1;)V
 	public fun <init> (Ljava/lang/String;Ldev/textmate/grammar/raw/RawGrammar;Ldev/textmate/regex/IOnigLib;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;)V
 	public synthetic fun <init> (Ljava/lang/String;Ldev/textmate/grammar/raw/RawGrammar;Ldev/textmate/regex/IOnigLib;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun createOnigScanner (Ljava/util/List;)Ldev/textmate/regex/OnigScanner;
@@ -6,9 +8,13 @@ public final class dev/textmate/grammar/Grammar : dev/textmate/grammar/rule/IRul
 	public fun getCachedRuleId-boKtvyc (Ldev/textmate/grammar/raw/RawRule;)Ldev/textmate/grammar/rule/RuleId;
 	public fun getExternalGrammar (Ljava/lang/String;Ljava/util/Map;)Ldev/textmate/grammar/raw/RawGrammar;
 	public fun getExternalGrammarRepository (Ljava/lang/String;Ljava/util/Map;)Ljava/util/Map;
+	public final fun getFileTypes ()Ljava/util/List;
+	public final fun getName ()Ljava/lang/String;
 	public fun getRule-PECIOT0 (I)Ldev/textmate/grammar/rule/Rule;
+	public final fun getScopeName ()Ljava/lang/String;
 	public fun registerRule (Lkotlin/jvm/functions/Function1;)Ldev/textmate/grammar/rule/Rule;
 	public fun setCachedRuleId-I7Y5LfQ (Ldev/textmate/grammar/raw/RawRule;I)V
+	public final fun tokenizeLine (Ljava/lang/String;)Ldev/textmate/grammar/TokenizeLineResult;
 	public final fun tokenizeLine (Ljava/lang/String;Ldev/textmate/grammar/tokenize/StateStack;)Ldev/textmate/grammar/TokenizeLineResult;
 	public static synthetic fun tokenizeLine$default (Ldev/textmate/grammar/Grammar;Ljava/lang/String;Ldev/textmate/grammar/tokenize/StateStack;ILjava/lang/Object;)Ldev/textmate/grammar/TokenizeLineResult;
 }
@@ -355,6 +361,7 @@ public abstract interface class dev/textmate/registry/GrammarSource {
 }
 
 public final class dev/textmate/registry/Registry {
+	public fun <init> (Ldev/textmate/registry/GrammarSource;)V
 	public fun <init> (Ldev/textmate/registry/GrammarSource;Ldev/textmate/regex/IOnigLib;)V
 	public synthetic fun <init> (Ldev/textmate/registry/GrammarSource;Ldev/textmate/regex/IOnigLib;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun addGrammar (Ldev/textmate/grammar/raw/RawGrammar;)V

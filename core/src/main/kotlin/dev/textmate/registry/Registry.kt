@@ -9,7 +9,7 @@ import dev.textmate.regex.JoniOnigLib
  * Registry for loading and caching TextMate grammars with cross-grammar include resolution.
  * Not thread-safe.
  */
-public class Registry(
+public class Registry @JvmOverloads constructor(
     private val grammarSource: GrammarSource,
     private val onigLib: IOnigLib = JoniOnigLib()
 ) {

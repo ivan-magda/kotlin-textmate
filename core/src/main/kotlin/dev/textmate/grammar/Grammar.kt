@@ -26,13 +26,22 @@ import java.util.*
  * Supports injection grammars (both inline [RawGrammar.injections] and external [injectionLookup]).
  */
 @Suppress("TooManyFunctions")
-public class Grammar(
+public class Grammar @JvmOverloads constructor(
     private val rootScopeName: String,
     private val rawGrammar: RawGrammar,
     private val onigLib: IOnigLib,
     private val grammarLookup: ((String) -> RawGrammar?)? = null,
     private val injectionLookup: (() -> List<RawGrammar>)? = null
 ) : IRuleFactoryHelper, IRuleRegistryOnigLib {
+
+    /** Root scope name of this grammar, matching its registry lookup key. */
+    public val scopeName: String = rootScopeName
+
+    /** Human-readable grammar name from the raw grammar, if present. */
+    public val name: String? = rawGrammar.name
+
+    /** File extensions associated with this grammar; empty when the raw grammar has none. */
+    public val fileTypes: List<String> = rawGrammar.fileTypes?.toList().orEmpty()
 
     private val _includedGrammars = mutableMapOf<String, RawGrammar>()
     private val _includedRepositories = mutableMapOf<String, MutableMap<String, RawRule>>()
@@ -172,6 +181,7 @@ public class Grammar(
         return newRootId to newRepo
     }
 
+    @JvmOverloads
     public fun tokenizeLine(lineText: String, prevState: StateStack? = null): TokenizeLineResult {
         val (rootId, _) = ensureCompiled()
 
