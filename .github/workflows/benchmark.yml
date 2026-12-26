@@ -22,6 +22,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
+          fetch-depth: 2  # Include the first parent for the full benchmark.
           persist-credentials: ${{ github.event_name == 'push' }}
 
       - name: Set up JDK 17
@@ -38,15 +39,8 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Check if baseline exists
-        if: github.event_name == 'push'
-        id: baseline
-        run: |
-          if git ls-remote --exit-code origin gh-pages >/dev/null 2>&1; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-          fi
+      - name: Test benchmark regression check
+        run: python -B -m unittest discover -s .github/scripts
 
       # ── PR: smoke benchmark (advisory) ──────────────────────────────────
 
@@ -78,60 +72,56 @@ jobs:
 
       # ── Main: full benchmark (tracked + regression check) ──────────────
 
-      - name: Run full benchmark
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: ./gradlew :benchmark:benchmark
-
-      - name: Find full result
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        id: full-result
+      - name: Run full benchmarks on the same runner
+        if: github.event_name == 'push'
+        id: full
         run: |
-          RESULT_FILE=$(find benchmark/build/reports/benchmarks -name '*.json' -type f | head -1)
-          if [ -z "$RESULT_FILE" ]; then
-            echo "::error::No benchmark JSON found"
-            exit 1
-          fi
-          echo "file=$RESULT_FILE" >> "$GITHUB_OUTPUT"
+          git worktree add --detach "$RUNNER_TEMP/parent" HEAD^1
+          (cd "$RUNNER_TEMP/parent" && ./gradlew :benchmark:benchmark --no-build-cache)
+          ./gradlew :benchmark:benchmark --no-build-cache
 
-      - name: Store full result
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+          # Each fresh checkout must produce exactly one full JMH report.
+          mkdir -p benchmark/build/comparison
+          cp "$RUNNER_TEMP/parent"/benchmark/build/reports/benchmarks/main/*/main.json benchmark/build/comparison/parent.json
+          cp benchmark/build/reports/benchmarks/main/*/main.json benchmark/build/comparison/candidate.json
+
+      - name: Read benchmark history
+        if: github.event_name == 'push'
+        id: history
+        run: |
+          pages=$(git ls-remote origin refs/heads/gh-pages)
+          if [ -n "$pages" ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            git fetch --depth=1 origin gh-pages
+            git show FETCH_HEAD:dev/bench/data.js > "$RUNNER_TEMP/data.js" || echo "No history yet"
+          fi
+
+      - name: Check for performance regression against parent
+        if: ${{ !cancelled() && steps.full.outcome == 'success' }}
+        id: check
+        run: |
+          python .github/scripts/check_regression.py \
+            benchmark/build/comparison/parent.json benchmark/build/comparison/candidate.json \
+            --sha "$GITHUB_SHA" --history "$RUNNER_TEMP/data.js"
+
+      - name: Upload benchmark results
+        if: ${{ !cancelled() && steps.full.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: benchmark-results-${{ github.sha }}-${{ github.run_attempt }}
+          path: benchmark/build/comparison/
+          retention-days: 90
+
+      # Track valid measurements even on regression. Only the paired check should alert.
+      - name: Store candidate in benchmark history
+        if: ${{ !cancelled() && steps.check.outputs.valid == 'true' && steps.history.outcome == 'success' }}
         uses: benchmark-action/github-action-benchmark@v1
         with:
           name: KotlinTextMate Benchmark
           tool: jmh
-          output-file-path: ${{ steps.full-result.outputs.file }}
+          output-file-path: benchmark/build/comparison/candidate.json
           github-token: ${{ secrets.GITHUB_TOKEN }}
           auto-push: true
           save-data-file: true
-          skip-fetch-gh-pages: ${{ steps.baseline.outputs.exists != 'true' }}
-          summary-always: true
-          comment-on-alert: true
-          fail-on-alert: false
-          alert-threshold: "150%"
+          skip-fetch-gh-pages: ${{ steps.history.outputs.exists != 'true' }}
           max-items-in-chart: 100
-
-      - name: Fetch benchmark history
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: |
-          if git fetch origin gh-pages 2>/dev/null; then
-            git checkout origin/gh-pages -- dev/bench/data.js 2>/dev/null || echo "No data.js found on gh-pages yet"
-          else
-            echo "No gh-pages branch yet — skipping regression check"
-          fi
-
-      - name: Check for performance regression (IQR)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: |
-          if [ -f dev/bench/data.js ]; then
-            python .github/scripts/check_regression.py dev/bench/data.js "KotlinTextMate Benchmark"
-          else
-            echo "No benchmark history found — skipping regression check"
-          fi
-
-      - name: Upload benchmark results
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/upload-artifact@v7
-        with:
-          name: benchmark-results-${{ github.sha }}
-          path: benchmark/build/reports/benchmarks/
-          retention-days: 90
