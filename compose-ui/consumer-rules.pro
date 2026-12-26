@@ -16,4 +16,8 @@
 # jcodings loads character encodings reflectively (Class.forName / getResourceAsStream).
 -keep class org.jcodings.** { *; }
 -dontwarn org.jcodings.**
+
+# Joni builds a two-dimensional enum table during QuantifierNode initialization.
+# R8 can otherwise replace the initializer with a throw in minified Android apps.
+-keep,allowobfuscation,allowshrinking enum org.joni.ast.QuantifierNode$ReduceType
 -dontwarn org.joni.**
