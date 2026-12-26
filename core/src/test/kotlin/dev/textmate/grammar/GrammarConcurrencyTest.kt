@@ -130,7 +130,7 @@ class GrammarConcurrencyTest {
         )
         val grammar = Grammar(raw.scopeName, raw, JoniOnigLib())
         val tags = listOf("div", "span", "section", "article")
-        val linesByThread = tags.map { tag -> listOf("<$tag>", "body", "</$tag>") }
+        val linesByThread = tags.map { tag -> listOf("<$tag>", "body", "</$tag>", "outside") }
 
         val expected = linesByThread.map { lines ->
             tokenizeDocument(grammar, lines).map { tokens -> tokens.map { it.scopes } }
@@ -202,7 +202,7 @@ class GrammarConcurrencyTest {
         val raw = RawGrammar(
             scopeName = "source.a",
             patterns = listOf(
-                RawRule(include = "source.b"),
+                RawRule(patterns = listOf(RawRule(include = "source.b"))),
                 RawRule(match = "a", name = "token.a")
             )
         )

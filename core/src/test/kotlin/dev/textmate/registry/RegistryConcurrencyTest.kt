@@ -14,6 +14,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
@@ -86,6 +87,28 @@ class RegistryConcurrencyTest {
         val reloaded = requireNotNull(registry.loadGrammar("source.test"))
         assertNotSame(oldGrammar, reloaded)
         assertEquals("keyword.v2", reloaded.tokenizeLine("word").tokens.single().scopes.last())
+    }
+
+    @Test
+    fun `finishing a stale load cannot overwrite a replacement`() {
+        val entered = CountDownLatch(1)
+        val resume = CountDownLatch(1)
+        val source = GrammarSource { scope ->
+            entered.countDown()
+            check(resume.await(5, TimeUnit.SECONDS))
+            wordGrammar(scope, "old")
+        }
+        val registry = Registry(source)
+        val stale = FutureTask { registry.loadGrammar("source.test") }
+        thread(isDaemon = true) { stale.run() }
+        assertTrue(entered.await(5, TimeUnit.SECONDS))
+
+        registry.addGrammar(wordGrammar("source.test", "new"))
+        resume.countDown()
+        stale.get(5, TimeUnit.SECONDS)
+
+        val current = requireNotNull(registry.loadGrammar("source.test"))
+        assertEquals("keyword.new", current.tokenizeLine("word").tokens.single().scopes.last())
     }
 
     @Test
@@ -184,13 +207,13 @@ class RegistryConcurrencyTest {
             onigLib = JoniOnigLib()
         )
         registry.addGrammar(hostRaw)
-        registry.addGrammar(firstInjector)
         registry.addGrammar(secondInjector)
+        registry.addGrammar(firstInjector)
 
         val grammar = requireNotNull(registry.loadGrammar("source.host"))
         val token = grammar.tokenizeLine("word").tokens.single()
 
-        assertTrue("keyword.first" in token.scopes)
-        assertFalse("keyword.second" in token.scopes)
+        assertTrue("keyword.second" in token.scopes)
+        assertFalse("keyword.first" in token.scopes)
     }
 }

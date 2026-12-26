@@ -16,6 +16,7 @@ import dev.textmate.grammar.tokenize.tokenizeString
 import dev.textmate.regex.IOnigLib
 import dev.textmate.regex.OnigScanner
 import dev.textmate.regex.OnigString
+import dev.textmate.registry.PendingLoad
 import java.util.*
 
 /**
@@ -43,6 +44,8 @@ public class Grammar(
     private val _rawRuleIdCache = IdentityHashMap<RawRule, RuleId>()
 
     private val preparationLock = Any()
+    private val pendingLock = Any()
+    private var preparing: PendingLoad<PreparedGrammar>? = null
 
     @Volatile
     private var preparedGrammar: PreparedGrammar? = null
@@ -155,30 +158,41 @@ public class Grammar(
 
     // --- Tokenization ---
 
-    @Suppress("TooGenericExceptionCaught")
-    private fun ensurePrepared(): PreparedGrammar {
-        val current = preparedGrammar
-        if (current != null) return current
-        return synchronized(preparationLock) {
-            val doubleChecked = preparedGrammar
-            if (doubleChecked != null) {
-                doubleChecked
-            } else {
-                try {
-                    val (rootId, repository) = compileRoot()
-                    val injections = collectInjections(repository)
-                    val snapshot = PreparedGrammar(
-                        rootId = rootId,
-                        rules = _ruleId2desc.toList(),
-                        injections = injections
-                    )
-                    preparedGrammar = snapshot
-                    snapshot
-                } catch (t: Throwable) {
-                    resetCompilerState()
-                    throw t
+    private fun ensurePrepared(): PreparedGrammar = preparedGrammar ?: prepareOnce()
+
+    @Suppress("ReturnCount")
+    private fun prepareOnce(): PreparedGrammar {
+        while (true) {
+            val mine = PendingLoad<PreparedGrammar>(rootScopeName)
+            // Waiters join the load before trying to acquire the compiler lock.
+            val pending = synchronized(pendingLock) {
+                preparedGrammar?.let { return it }
+                preparing ?: mine.also { preparing = it }
+            }
+            if (pending === mine) {
+                return mine.run(::prepareGrammar) {
+                    synchronized(pendingLock) { preparing = null }
                 }
             }
+            pending.await()?.let { return it.getOrThrow() }
+        }
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    private fun prepareGrammar(): PreparedGrammar = synchronized(preparationLock) {
+        try {
+            val (rootId, repository) = compileRoot()
+            val injections = collectInjections(repository)
+            val snapshot = PreparedGrammar(
+                rootId = rootId,
+                rules = _ruleId2desc.toList(),
+                injections = injections
+            )
+            preparedGrammar = snapshot
+            snapshot
+        } catch (t: Throwable) {
+            resetCompilerState()
+            throw t
         }
     }
 

@@ -143,7 +143,7 @@ vscode-textmate is single-threaded (JavaScript), so synchronization and immutabl
 
 **Safe to share across threads:**
 
-- `Registry` — concurrent `loadGrammar` calls for the same scope share one result; `addGrammar` invalidates cached entries for that scope. `GrammarSource` and cross-grammar lookups are invoked without holding a registry lock, so a loader that tokenizes an already loaded grammar cannot deadlock with that grammar's preparation.
+- `Registry` — concurrent `loadGrammar` calls for the same scope share one result. `addGrammar` invalidates cached entries for that scope. `GrammarSource` and cross-grammar lookups run outside the registry lock. If a loader needs a grammar that is waiting on that loader, the cyclic dependency fails with an `IllegalStateException`.
 - `Grammar` — rule preparation (root compilation, external grammar and injection lookup) runs once lazily under a lock and is published as an immutable snapshot. Tokenization reads only that snapshot. Rule regex caches use safe publication; rules whose end/while pattern depends on backreferences synchronize source updates and compilation per rule.
 - `StateStack`, `StateStackImpl` — immutable linked lists. `resetForLine()` returns a stack with transient positions cleared without mutating shared frames; `clone()` returns `this` because the stack is immutable. The same `prevState` can be reused concurrently for different tokenizations.
 - `Theme` — fully immutable after construction
@@ -156,7 +156,7 @@ vscode-textmate is single-threaded (JavaScript), so synchronization and immutabl
 
 - Each tokenization session owns its own `StateStack`, `LineTokens`, and token list. Do not mutate or share an in-progress token list between threads.
 - Custom `IOnigLib`, `GrammarSource`, and scanner implementations are called without registry locks during loading and tokenization and must be thread-safe if shared.
-- Waiting for an in-flight grammar load happens outside registry locks; `Grammar` preparation only acquires its own preparation lock and calls registry lookups through lock-free concurrent maps.
+- Loading and preparation share a result among concurrent callers. Before a thread waits, `PendingLoad` checks the chain of pending loads for a cycle. It tracks only waits inside the library. A callback must avoid cycles involving its own locks or executors.
 
 ## Retrospective
 
