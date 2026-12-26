@@ -43,7 +43,7 @@ public class Grammar @JvmOverloads constructor(
     /** File extensions associated with this grammar; empty when the raw grammar has none. */
     public val fileTypes: List<String> = rawGrammar.fileTypes?.let { types ->
         java.util.Collections.unmodifiableList(types.toList())
-    } ?: emptyList()
+    }.orEmpty()
 
     private val _includedGrammars = mutableMapOf<String, RawGrammar>()
     private val _includedRepositories = mutableMapOf<String, MutableMap<String, RawRule>>()
