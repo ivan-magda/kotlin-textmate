@@ -5,13 +5,25 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import dev.textmate.grammar.Grammar
+import dev.textmate.grammar.TokenizeLineResult
 import dev.textmate.grammar.tokenize.StateStack
 import dev.textmate.theme.FontStyle
 import dev.textmate.theme.ResolvedStyle
 import dev.textmate.theme.Theme
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import androidx.compose.ui.text.font.FontStyle as ComposeFontStyle
 
-public class CodeHighlighter(private val grammar: Grammar, private val theme: Theme) {
+public class CodeHighlighter(
+    private val grammar: Grammar,
+    private val theme: Theme,
+    private val timeLimit: Duration
+) {
+    public constructor(grammar: Grammar, theme: Theme) : this(grammar, theme, DEFAULT_TIME_LIMIT)
+
+    public companion object {
+        public val DEFAULT_TIME_LIMIT: Duration = 500.milliseconds
+    }
 
     public fun highlight(code: String): AnnotatedString {
         val builder = AnnotatedString.Builder()
@@ -19,8 +31,8 @@ public class CodeHighlighter(private val grammar: Grammar, private val theme: Th
         var prevState: StateStack? = null
 
         for ((index, line) in lines.withIndex()) {
-            val result = grammar.tokenizeLine(line, prevState)
-            prevState = result.ruleStack
+            val result = grammar.tokenizeLine(line, prevState, timeLimit)
+            prevState = nextPrevState(prevState, result)
 
             for (token in result.tokens) {
                 val start = token.startIndex.coerceIn(0, line.length)
@@ -59,3 +71,8 @@ public class CodeHighlighter(private val grammar: Grammar, private val theme: Th
         )
     }
 }
+
+internal fun nextPrevState(
+    prevState: StateStack?,
+    result: TokenizeLineResult
+): StateStack? = if (result.stoppedEarly) prevState else result.ruleStack

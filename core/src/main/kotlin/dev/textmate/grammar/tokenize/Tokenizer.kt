@@ -23,8 +23,17 @@ internal data class MatchRuleResult(
 )
 
 /**
+ * Result of tokenizing a line or line fragment.
+ * [stoppedEarly] is true when [Deadline] expired before tokenization completed.
+ */
+internal data class TokenizeStringResult(
+    val stack: StateStackImpl,
+    val stoppedEarly: Boolean
+)
+
+/**
  * Core tokenization loop — port of `_tokenizeString` from vscode-textmate `tokenizeString.ts`.
- * Injection grammars supported via [matchRuleOrInjections]. Pending: time limits.
+ * Injection grammars supported via [matchRuleOrInjections].
  */
 internal fun tokenizeString(
     grammar: Grammar,
@@ -33,24 +42,50 @@ internal fun tokenizeString(
     linePos: Int,
     stack: StateStackImpl,
     lineTokens: LineTokens,
-    checkWhile: Boolean = false
-): StateStackImpl {
+    checkWhile: Boolean = false,
+    deadline: Deadline? = null
+): TokenizeStringResult {
     val lineLength = lineText.content.length
 
     var currentStack = stack
     var currentLinePos = linePos
     var currentIsFirstLine = isFirstLine
     var anchorPosition = -1
+    var stoppedEarly = false
+
+    if (deadline?.isExpired() == true) {
+        lineTokens.produce(currentStack, lineLength)
+        return TokenizeStringResult(currentStack, stoppedEarly = true)
+    }
 
     if (checkWhile) {
-        val r = checkWhileConditions(grammar, lineText, currentIsFirstLine, currentLinePos, currentStack, lineTokens)
+        val r = checkWhileConditions(
+            grammar,
+            lineText,
+            currentIsFirstLine,
+            currentLinePos,
+            currentStack,
+            lineTokens,
+            deadline
+        )
         currentStack = r.stack
         currentLinePos = r.linePos
         currentIsFirstLine = r.isFirstLine
         anchorPosition = r.anchorPosition
+        if (r.stoppedEarly) {
+            lineTokens.produce(currentStack, lineLength)
+            return TokenizeStringResult(currentStack, stoppedEarly = true)
+        }
     }
 
     while (true) {
+        if (deadline?.isExpired() == true) {
+            // Complete the line under the scope at the cutoff for graceful degradation.
+            lineTokens.produce(currentStack, lineLength)
+            stoppedEarly = true
+            break
+        }
+
         val r =
             matchRuleOrInjections(grammar, lineText, currentIsFirstLine, currentLinePos, currentStack, anchorPosition)
 
@@ -80,15 +115,21 @@ internal fun tokenizeString(
 
             currentStack = currentStack.withContentNameScopesList(currentStack.nameScopesList)
 
-            handleCaptures(
-                grammar,
-                lineText,
-                currentIsFirstLine,
-                currentStack,
-                lineTokens,
-                poppedRule.endCaptures,
-                captureIndices
-            )
+            if (handleCaptures(
+                    grammar,
+                    lineText,
+                    currentIsFirstLine,
+                    currentStack,
+                    lineTokens,
+                    poppedRule.endCaptures,
+                    captureIndices,
+                    deadline
+                )
+            ) {
+                lineTokens.produce(currentStack, lineLength)
+                stoppedEarly = true
+                break
+            }
 
             lineTokens.produce(currentStack, captureIndices[0].end)
 
@@ -105,10 +146,11 @@ internal fun tokenizeString(
             }
         } else {
             // We matched a rule
-            val rule = grammar.getRule(matchedRuleId) ?: run {
+            val rule = grammar.getRule(matchedRuleId)
+            if (rule == null) {
                 // Should not happen, but be safe
                 lineTokens.produce(currentStack, lineLength)
-                return@tokenizeString currentStack
+                break
             }
 
             lineTokens.produce(currentStack, captureIndices[0].start)
@@ -133,15 +175,21 @@ internal fun tokenizeString(
 
             when (rule) {
                 is BeginEndRule -> {
-                    handleCaptures(
-                        grammar,
-                        lineText,
-                        currentIsFirstLine,
-                        currentStack,
-                        lineTokens,
-                        rule.beginCaptures,
-                        captureIndices
-                    )
+                    if (handleCaptures(
+                            grammar,
+                            lineText,
+                            currentIsFirstLine,
+                            currentStack,
+                            lineTokens,
+                            rule.beginCaptures,
+                            captureIndices,
+                            deadline
+                        )
+                    ) {
+                        lineTokens.produce(currentStack, lineLength)
+                        stoppedEarly = true
+                        break
+                    }
                     lineTokens.produce(currentStack, captureIndices[0].end)
                     anchorPosition = captureIndices[0].end
 
@@ -164,15 +212,21 @@ internal fun tokenizeString(
                 }
 
                 is BeginWhileRule -> {
-                    handleCaptures(
-                        grammar,
-                        lineText,
-                        currentIsFirstLine,
-                        currentStack,
-                        lineTokens,
-                        rule.beginCaptures,
-                        captureIndices
-                    )
+                    if (handleCaptures(
+                            grammar,
+                            lineText,
+                            currentIsFirstLine,
+                            currentStack,
+                            lineTokens,
+                            rule.beginCaptures,
+                            captureIndices,
+                            deadline
+                        )
+                    ) {
+                        lineTokens.produce(currentStack, lineLength)
+                        stoppedEarly = true
+                        break
+                    }
                     lineTokens.produce(currentStack, captureIndices[0].end)
                     anchorPosition = captureIndices[0].end
 
@@ -195,15 +249,21 @@ internal fun tokenizeString(
                 }
 
                 is MatchRule -> {
-                    handleCaptures(
-                        grammar,
-                        lineText,
-                        currentIsFirstLine,
-                        currentStack,
-                        lineTokens,
-                        rule.captures,
-                        captureIndices
-                    )
+                    if (handleCaptures(
+                            grammar,
+                            lineText,
+                            currentIsFirstLine,
+                            currentStack,
+                            lineTokens,
+                            rule.captures,
+                            captureIndices,
+                            deadline
+                        )
+                    ) {
+                        lineTokens.produce(currentStack, lineLength)
+                        stoppedEarly = true
+                        break
+                    }
                     lineTokens.produce(currentStack, captureIndices[0].end)
 
                     // pop rule immediately since it is a MatchRule
@@ -230,7 +290,7 @@ internal fun tokenizeString(
         }
     }
 
-    return currentStack
+    return TokenizeStringResult(currentStack, stoppedEarly)
 }
 
 /**
@@ -356,9 +416,10 @@ internal fun handleCaptures(
     stack: StateStackImpl,
     lineTokens: LineTokens,
     captures: List<CaptureRule?>,
-    captureIndices: List<CaptureIndex>
-) {
-    if (captures.isEmpty()) return
+    captureIndices: List<CaptureIndex>,
+    deadline: Deadline? = null
+): Boolean {
+    if (captures.isEmpty()) return false
 
     val lineTextContent = lineText.content
     val len = minOf(captures.size, captureIndices.size)
@@ -405,14 +466,16 @@ internal fun handleCaptures(
             val onigSubStr = grammar.createOnigString(
                 lineTextContent.substring(0, captureIndex.end)
             )
-            tokenizeString(
+            val nestedResult = tokenizeString(
                 grammar = grammar,
                 lineText = onigSubStr,
                 isFirstLine = isFirstLine && captureIndex.start == 0,
                 linePos = captureIndex.start,
                 stack = stackClone,
-                lineTokens = lineTokens
+                lineTokens = lineTokens,
+                deadline = deadline
             )
+            if (nestedResult.stoppedEarly) return true
             continue
         }
 
@@ -431,6 +494,7 @@ internal fun handleCaptures(
         val top = localStack.removeAt(localStack.lastIndex)
         lineTokens.produceFromScopes(top.scopes, top.endPos)
     }
+    return false
 }
 
 private class LocalStackElement(
@@ -442,7 +506,8 @@ private data class WhileCheckResult(
     val stack: StateStackImpl,
     val linePos: Int,
     val anchorPosition: Int,
-    val isFirstLine: Boolean
+    val isFirstLine: Boolean,
+    val stoppedEarly: Boolean = false
 )
 
 /**
@@ -455,7 +520,8 @@ private fun checkWhileConditions(
     isFirstLine: Boolean,
     linePos: Int,
     stack: StateStackImpl,
-    lineTokens: LineTokens
+    lineTokens: LineTokens,
+    deadline: Deadline? = null
 ): WhileCheckResult {
     var anchorPosition = if (stack.beginRuleCapturedEOL) 0 else -1
     var currentStack: StateStackImpl = stack
@@ -477,6 +543,15 @@ private fun checkWhileConditions(
 
     // Process in reverse (outermost BeginWhileRule first)
     while (whileRules.isNotEmpty()) {
+        if (deadline?.isExpired() == true) {
+            return WhileCheckResult(
+                stack = currentStack,
+                linePos = currentLinePos,
+                anchorPosition = anchorPosition,
+                isFirstLine = currentIsFirstLine,
+                stoppedEarly = true
+            )
+        }
         val entry = whileRules.removeAt(whileRules.lastIndex)
         val ruleScanner = entry.rule.compileWhileAG(
             grammar,
@@ -496,15 +571,25 @@ private fun checkWhileConditions(
             }
             if (r.captureIndices.isNotEmpty()) {
                 lineTokens.produce(entry.stack, r.captureIndices[0].start)
-                handleCaptures(
-                    grammar,
-                    lineText,
-                    currentIsFirstLine,
-                    entry.stack,
-                    lineTokens,
-                    entry.rule.whileCaptures,
-                    r.captureIndices
-                )
+                if (handleCaptures(
+                        grammar,
+                        lineText,
+                        currentIsFirstLine,
+                        entry.stack,
+                        lineTokens,
+                        entry.rule.whileCaptures,
+                        r.captureIndices,
+                        deadline
+                    )
+                ) {
+                    return WhileCheckResult(
+                        stack = currentStack,
+                        linePos = currentLinePos,
+                        anchorPosition = anchorPosition,
+                        isFirstLine = currentIsFirstLine,
+                        stoppedEarly = true
+                    )
+                }
                 lineTokens.produce(entry.stack, r.captureIndices[0].end)
                 anchorPosition = r.captureIndices[0].end
                 if (r.captureIndices[0].end > currentLinePos) {

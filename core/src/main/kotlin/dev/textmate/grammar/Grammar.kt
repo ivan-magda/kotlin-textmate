@@ -8,15 +8,19 @@ import dev.textmate.grammar.rule.Rule
 import dev.textmate.grammar.rule.RuleFactory
 import dev.textmate.grammar.rule.RuleId
 import dev.textmate.grammar.tokenize.AttributedScopeStack
+import dev.textmate.grammar.tokenize.Deadline
 import dev.textmate.grammar.tokenize.INITIAL
 import dev.textmate.grammar.tokenize.LineTokens
 import dev.textmate.grammar.tokenize.StateStack
 import dev.textmate.grammar.tokenize.StateStackImpl
+import dev.textmate.grammar.tokenize.deadlineFor
 import dev.textmate.grammar.tokenize.tokenizeString
+import dev.textmate.grammar.tokenize.validateTimeLimit
 import dev.textmate.regex.IOnigLib
 import dev.textmate.regex.OnigScanner
 import dev.textmate.regex.OnigString
 import java.util.*
+import kotlin.time.Duration
 
 /**
  * Main Grammar class — compiles a [RawGrammar] into rules and tokenizes lines.
@@ -172,7 +176,28 @@ public class Grammar(
         return newRootId to newRepo
     }
 
-    public fun tokenizeLine(lineText: String, prevState: StateStack? = null): TokenizeLineResult {
+    public fun tokenizeLine(lineText: String, prevState: StateStack? = null): TokenizeLineResult =
+        tokenizeLineWithDeadline(lineText, prevState, deadline = null)
+
+    /**
+     * Tokenizes [lineText]. [timeLimit] is a cooperative limit checked between
+     * match iterations; a single regex match cannot be interrupted. Use
+     * [Duration.INFINITE] for no limit or [Duration.ZERO] to stop immediately.
+     */
+    public fun tokenizeLine(
+        lineText: String,
+        prevState: StateStack?,
+        timeLimit: Duration
+    ): TokenizeLineResult {
+        validateTimeLimit(timeLimit)
+        return tokenizeLineWithDeadline(lineText, prevState, deadlineFor(timeLimit))
+    }
+
+    internal fun tokenizeLineWithDeadline(
+        lineText: String,
+        prevState: StateStack?,
+        deadline: Deadline?
+    ): TokenizeLineResult {
         val (rootId, _) = ensureCompiled()
 
         val isFirstLine: Boolean
@@ -207,18 +232,23 @@ public class Grammar(
         val lineLength = onigLineText.content.length
 
         val lineTokens = LineTokens()
-        val resultStack = tokenizeString(
+        val result = tokenizeString(
             grammar = this,
             lineText = onigLineText,
             isFirstLine = isFirstLine,
             linePos = 0,
             stack = state,
             lineTokens = lineTokens,
-            checkWhile = true
+            checkWhile = true,
+            deadline = deadline
         )
 
-        val tokens = lineTokens.getResult(resultStack, lineLength)
+        val tokens = lineTokens.getResult(result.stack, lineLength)
 
-        return TokenizeLineResult(tokens = tokens, ruleStack = resultStack)
+        return TokenizeLineResult(
+            tokens = tokens,
+            ruleStack = result.stack,
+            stoppedEarly = result.stoppedEarly
+        )
     }
 }
