@@ -12,9 +12,9 @@ class BinaryTokenizationGoldenTest {
         val reference = binarySnapshot("plain")
         val config = TokenMetadataConfig(initialLanguageId = reference.languageId)
         reference.checkLines("plain", { raw ->
-            Grammar(raw.scopeName, raw, JoniOnigLib(), metadataConfig = config)
+            Grammar(raw.scopeName, raw, JoniOnigLib())
         }) { grammar, line, state, pairs, where ->
-            val result = grammar.tokenizeLine2(line, state)
+            val result = grammar.tokenizeLine2(line, state, config)
             // Upstream assigns default black and white IDs. Without a theme the port leaves both unset.
             val expected = pairs.copyOf()
             for (index in 1 until expected.size step 2) {

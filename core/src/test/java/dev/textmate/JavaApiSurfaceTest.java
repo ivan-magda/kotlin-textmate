@@ -1,9 +1,15 @@
 package dev.textmate;
 
+import dev.textmate.grammar.EncodedTokenAttributes;
 import dev.textmate.grammar.Grammar;
+import dev.textmate.grammar.StandardTokenType;
+import dev.textmate.grammar.TokenMetadataConfig;
+import dev.textmate.grammar.TokenizeLineResult2;
 import dev.textmate.grammar.Token;
 import dev.textmate.grammar.TokenizeLineResult;
+import dev.textmate.grammar.raw.GrammarReader;
 import dev.textmate.grammar.raw.RawGrammar;
+import dev.textmate.grammar.tokenize.StateStackImpl;
 import dev.textmate.grammar.raw.RawRule;
 import dev.textmate.regex.JoniOnigLib;
 import dev.textmate.registry.Registry;
@@ -14,6 +20,7 @@ import java.util.Collections;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
@@ -143,5 +150,26 @@ public class JavaApiSurfaceTest {
 
         assertNull(grammar.getName());
         assertTrue(grammar.getFileTypes().isEmpty());
+    }
+
+    @Test
+    public void binaryOffsetsAreUtf16AndJavaCanLimitTheNextLine() {
+        RawGrammar raw = GrammarReader.INSTANCE.readGrammar(
+            "{\"scopeName\":\"test\",\"patterns\":[{\"begin\":\"#\\\\n\",\"end\":\"!\",\"name\":\"comment.test\"}]}"
+        );
+        Grammar grammar = new Grammar(raw.getScopeName(), raw, new JoniOnigLib());
+        TokenMetadataConfig config = new TokenMetadataConfig(7);
+        TokenizeLineResult2 first = grammar.tokenizeLine2("😀#", null, config, 2000L);
+        assertFalse(first.getStoppedEarly());
+        assertEquals(2, first.getTokens()[2]);
+        assertEquals(7, EncodedTokenAttributes.getLanguageId(first.getTokens()[3]));
+        assertTrue(((StateStackImpl) first.getRuleStack()).getBeginRuleCapturedEOL());
+
+        TokenizeLineResult2 partial = grammar.tokenizeLine2("!", first.getRuleStack(), 0L);
+        assertTrue(partial.getStoppedEarly());
+        assertEquals(StandardTokenType.COMMENT, EncodedTokenAttributes.getTokenType(partial.getTokens()[1]));
+        assertEquals(first.getRuleStack(), partial.getRuleStack());
+        assertEquals(1, grammar.tokenizeLine2("!", first.getRuleStack()).getRuleStack().getDepth());
+        assertFalse(grammar.tokenizeLine2("").getStoppedEarly());
     }
 }

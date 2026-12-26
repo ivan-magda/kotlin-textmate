@@ -59,6 +59,15 @@ public final class dev/textmate/grammar/Grammar : dev/textmate/grammar/rule/IRul
 	public final fun tokenizeLine (Ljava/lang/String;Ldev/textmate/grammar/tokenize/StateStack;)Ldev/textmate/grammar/TokenizeLineResult;
 	public static synthetic fun tokenizeLine$default (Ldev/textmate/grammar/Grammar;Ljava/lang/String;Ldev/textmate/grammar/tokenize/StateStack;ILjava/lang/Object;)Ldev/textmate/grammar/TokenizeLineResult;
 	public final fun tokenizeLine-SxA4cEA (Ljava/lang/String;Ldev/textmate/grammar/tokenize/StateStack;J)Ldev/textmate/grammar/TokenizeLineResult;
+	public final fun tokenizeLine2 (Ljava/lang/String;)Ldev/textmate/grammar/TokenizeLineResult2;
+	public final fun tokenizeLine2 (Ljava/lang/String;Ldev/textmate/grammar/tokenize/StateStack;)Ldev/textmate/grammar/TokenizeLineResult2;
+	public final fun tokenizeLine2 (Ljava/lang/String;Ldev/textmate/grammar/tokenize/StateStack;J)Ldev/textmate/grammar/TokenizeLineResult2;
+	public final fun tokenizeLine2 (Ljava/lang/String;Ldev/textmate/grammar/tokenize/StateStack;Ldev/textmate/grammar/TokenMetadataConfig;)Ldev/textmate/grammar/TokenizeLineResult2;
+	public final fun tokenizeLine2 (Ljava/lang/String;Ldev/textmate/grammar/tokenize/StateStack;Ldev/textmate/grammar/TokenMetadataConfig;J)Ldev/textmate/grammar/TokenizeLineResult2;
+	public static synthetic fun tokenizeLine2$default (Ldev/textmate/grammar/Grammar;Ljava/lang/String;Ldev/textmate/grammar/tokenize/StateStack;Ldev/textmate/grammar/TokenMetadataConfig;ILjava/lang/Object;)Ldev/textmate/grammar/TokenizeLineResult2;
+	public static synthetic fun tokenizeLine2$default (Ldev/textmate/grammar/Grammar;Ljava/lang/String;Ldev/textmate/grammar/tokenize/StateStack;Ldev/textmate/grammar/TokenMetadataConfig;JILjava/lang/Object;)Ldev/textmate/grammar/TokenizeLineResult2;
+	public final fun tokenizeLine2-Wn2Vu4Y (Ljava/lang/String;Ldev/textmate/grammar/tokenize/StateStack;Ldev/textmate/grammar/TokenMetadataConfig;J)Ldev/textmate/grammar/TokenizeLineResult2;
+	public static synthetic fun tokenizeLine2-Wn2Vu4Y$default (Ldev/textmate/grammar/Grammar;Ljava/lang/String;Ldev/textmate/grammar/tokenize/StateStack;Ldev/textmate/grammar/TokenMetadataConfig;JILjava/lang/Object;)Ldev/textmate/grammar/TokenizeLineResult2;
 }
 
 public final class dev/textmate/grammar/StandardTokenType : java/lang/Enum {
@@ -122,6 +131,13 @@ public final class dev/textmate/grammar/TokenizeLineResult {
 	public final fun getTokens ()Ljava/util/List;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/textmate/grammar/TokenizeLineResult2 {
+	public fun <init> ([ILdev/textmate/grammar/tokenize/StateStack;Z)V
+	public final fun getRuleStack ()Ldev/textmate/grammar/tokenize/StateStack;
+	public final fun getStoppedEarly ()Z
+	public final fun getTokens ()[I
 }
 
 public final class dev/textmate/grammar/raw/GrammarReader {

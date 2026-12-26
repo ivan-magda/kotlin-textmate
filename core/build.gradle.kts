@@ -35,17 +35,6 @@ kotlin {
     sourceSets.named("main") {
         kotlin.srcDir(generateVersionSource)
     }
-    // The binary and themed APIs land separately. Compile their typed conformance
-    // tests as each API becomes available, then move both into src/test.
-    sourceSets.named("test") {
-        val api = providers.fileContents(layout.projectDirectory.file("api/core.api")).asText.getOrElse("")
-        if ("fun tokenizeLine2" in api) {
-            kotlin.srcDir("src/binaryTest/kotlin")
-            if ("fun getColorMap (" in api) {
-                kotlin.srcDir("src/themedBinaryTest/kotlin")
-            }
-        }
-    }
 }
 
 sourceSets {

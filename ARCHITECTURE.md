@@ -82,7 +82,7 @@ JVM and Android compilation use the JDK toolchain from the version catalog.
 | `src/grammarReader.ts`           | `grammar/raw/GrammarReader.kt`                                                                        | JSON only, no PList. Gson with `@SerializedName("while")`           |
 | `src/rule.ts`                    | `grammar/rule/Rule.kt`, `RuleFactory.kt`, `RegExpSource.kt`, `RegExpSourceList.kt`, `CaptureUtils.kt` | `Rule` sealed hierarchy. `RuleFactory` is `internal object`         |
 | `src/rule.ts` (include parsing)  | `grammar/rule/IncludeReference.kt`                                                                    | Sealed class for `$self`, `$base`, `#name`, `scope`, `scope#rule`   |
-| `src/grammar/grammar.ts`         | `grammar/Grammar.kt`, `grammar/tokenize/LineTokens.kt`                                                | `Grammar` is public entry point; `LineTokens` is non-binary only    |
+| `src/grammar/grammar.ts`         | `grammar/Grammar.kt`, `grammar/tokenize/LineTokens.kt`                                                | Shared loop with text and binary accumulators|
 | `src/grammar/grammar.ts` (state) | `grammar/tokenize/StateStack.kt`, `AttributedScopeStack.kt`                                           | `StateStack` interface (public) + `StateStackImpl` (implementation) |
 | `src/grammar/tokenizeString.ts`  | `grammar/tokenize/Tokenizer.kt`                                                                       | Core `tokenizeString` loop, `matchRule`, `handleCaptures`           |
 | `src/theme.ts`                   | `theme/Theme.kt`, `ThemeReader.kt`, `RawTheme.kt`, `grammar/tokenize/ScopeStack.kt`                   | External resolution, not incremental. `ScopeStack` originates here  |
@@ -92,6 +92,15 @@ JVM and Android compilation use the JDK toolchain from the version catalog.
 | `src/encodedTokenAttributes.ts`  | `grammar/EncodedTokenAttributes.kt`, `theme/FontStyleMask.kt` | Metadata words with Java and Kotlin decoders |
 
 ## Key design decisions
+
+### Binary tokenization
+
+`Grammar.tokenizeLine2` runs the same matching loop and deadline checks as `tokenizeLine`.
+The binary accumulator emits start/metadata pairs in an `IntArray`. For each span, `LineMetadata`
+reuses the common prefix of the previous scope path and computes only the changed suffix.
+Overrides apply to the output word. No metadata is carried in the parser state, so a caller
+can alternate formats or change the configuration on the same grammar between lines.
+Adjacent spans with equal words merge except on lines containing right-to-left text.
 
 ### External theme resolution
 

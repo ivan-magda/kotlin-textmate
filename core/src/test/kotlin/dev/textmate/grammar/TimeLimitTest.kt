@@ -7,6 +7,7 @@ import dev.textmate.grammar.tokenize.StateStackImpl
 import dev.textmate.regex.IOnigLib
 import dev.textmate.regex.JoniOnigLib
 import dev.textmate.regex.OnigString
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -169,7 +170,13 @@ class TimeLimitTest {
         assertTrue(result.stoppedEarly)
         assertEquals(3, deadline.checks)
         assertTrue(result.tokens.isNotEmpty())
-        val next = tokenizer.tokenizeLine("val", result.ruleStack)
+        val binary = tokenizer.tokenizeLine2WithDeadline("ab", null, TokenMetadataConfig(7)) {
+            ExpireAfterChecks(2)
+        }
+        assertTrue(binary.stoppedEarly)
+        assertArrayEquals(intArrayOf(0, 7), binary.tokens)
+        assertEquals(result.ruleStack, binary.ruleStack)
+        val next = tokenizer.tokenizeLine("val", binary.ruleStack)
         assertEquals(listOf("source.timelimit", "keyword.test"), next.tokens.single().scopes)
     }
 
@@ -235,6 +242,9 @@ class TimeLimitTest {
 
         assertTrue(stopped.stoppedEarly)
         assertEquals(2, stopped.ruleStack.depth)
+        val binary = tokenizer.tokenizeLine2("b", state, timeLimit = Duration.ZERO)
+        assertTrue(binary.stoppedEarly)
+        assertEquals(stopped.ruleStack, binary.ruleStack)
     }
 
     @Test
@@ -244,6 +254,9 @@ class TimeLimitTest {
 
         assertThrows(IllegalArgumentException::class.java) {
             tokenizer.tokenizeLine("ab", null, negative)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            tokenizer.tokenizeLine2("ab", timeLimit = negative)
         }
     }
 
