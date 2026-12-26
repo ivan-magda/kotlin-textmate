@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "check": "node generate.mjs --check",
     "generate": "node generate.mjs"
   },
   "dependencies": {
