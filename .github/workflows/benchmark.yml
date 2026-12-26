@@ -11,7 +11,6 @@ concurrency:
 
 permissions:
   contents: write
-  pull-requests: write
   deployments: write
 
 jobs:
@@ -22,6 +21,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          persist-credentials: ${{ github.event_name == 'push' }}
 
       - name: Set up JDK 17
         uses: actions/setup-java@v6
@@ -38,6 +39,7 @@ jobs:
           python-version: "3.12"
 
       - name: Check if baseline exists
+        if: github.event_name == 'push'
         id: baseline
         run: |
           if git ls-remote --exit-code origin gh-pages >/dev/null 2>&1; then
@@ -52,31 +54,27 @@ jobs:
         if: github.event_name == 'pull_request'
         run: ./gradlew :benchmark:smokeBenchmark
 
-      - name: Find smoke result
+      # Smoke and full runs use different warmups and iteration counts.
+      # A job summary also works with the read-only token on fork PRs.
+      - name: Summarize smoke results
         if: github.event_name == 'pull_request'
-        id: smoke-result
         run: |
-          RESULT_FILE=$(find benchmark/build/reports/benchmarks -name '*.json' -type f | head -1)
-          if [ -z "$RESULT_FILE" ]; then
-            echo "::error::No benchmark JSON found"
-            exit 1
-          fi
-          echo "file=$RESULT_FILE" >> "$GITHUB_OUTPUT"
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          from pathlib import Path
 
-      - name: Compare smoke result
-        if: github.event_name == 'pull_request' && steps.baseline.outputs.exists == 'true'
-        uses: benchmark-action/github-action-benchmark@v1
-        with:
-          name: KotlinTextMate Benchmark
-          tool: jmh
-          output-file-path: ${{ steps.smoke-result.outputs.file }}
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          save-data-file: false
-          skip-fetch-gh-pages: false
-          comment-always: true
-          summary-always: true
-          fail-on-alert: false
-          alert-threshold: "150%"
+          reports = Path("benchmark/build/reports/benchmarks/smoke")
+          results = [row for path in reports.rglob("*.json") for row in json.loads(path.read_text())]
+          if not results:
+              raise SystemExit("No smoke benchmark results found")
+
+          print("## Smoke benchmark\n")
+          print("| Grammar | Mean time |")
+          print("| --- | ---: |")
+          for row in results:
+              metric = row["primaryMetric"]
+              print(f'| {row["params"]["grammar"]} | {metric["score"]:.2f} {metric["scoreUnit"]} |')
+          PY
 
       # ── Main: full benchmark (tracked + regression check) ──────────────
 
