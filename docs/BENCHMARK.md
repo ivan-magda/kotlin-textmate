@@ -6,7 +6,7 @@ Implementation: [PR #24](https://github.com/ivan-magda/kotlin-textmate/pull/24).
 ## Setup
 
 - **Framework:** kotlinx-benchmark 0.4.16 (JMH)
-- **Configuration:** 3 forks, 5 warmup + 5 measurement iterations, 2s each
+- **Full run:** 1 fork, 5 warmup + 5 measurement iterations, 2s each
 - **Machine:** macOS, JVM target 17
 - **Scope:** `tokenizeLine()` loop only — grammar loading and pattern compilation excluded via `@Setup(Level.Trial)`
 
@@ -20,6 +20,20 @@ Implementation: [PR #24](https://github.com/ivan-magda/kotlin-textmate/pull/24).
 | JavaScript | `jquery.js.txt`  |  8,829 |
 
 Corpus files live in `shared-assets/benchmark/`.
+
+## CI regression check
+
+Pull requests run the smoke benchmark for information. On pushes to `main`, the
+[workflow](../.github/workflows/benchmark.yml) runs the full benchmark on the
+first parent and then the pushed commit, in separate checkouts on the same runner.
+The [check](../.github/scripts/check_regression.py) fails if any grammar takes
+more than 20% longer than on the parent. Download the job artifact for both JMH reports.
+
+The dashboard tracks only the pushed commit from each pair. The job summary also
+shows the historical median for context. It excludes all attempts at the current
+SHA, takes up to 19 prior results per benchmark (at least 9), and filters outliers
+using the 1.5 × IQR rule. Times across [different runners](https://github.com/ivan-magda/kotlin-textmate/issues/58)
+can vary enough to cross the threshold even on the same commit.
 
 ## Multi-Line Tokenization
 
