@@ -20,4 +20,12 @@ public data class TokenizeLineResult @JvmOverloads constructor(
     public val tokens: List<Token>,
     public val ruleStack: StateStack,
     public val stoppedEarly: Boolean = false
-)
+) {
+    // Keep the JVM copy and copy$default signatures used by clients compiled before stoppedEarly.
+    @PublishedApi
+    @JvmName("copy")
+    internal fun legacyCopy(
+        tokens: List<Token> = this.tokens,
+        ruleStack: StateStack = this.ruleStack
+    ): TokenizeLineResult = copy(tokens, ruleStack, stoppedEarly)
+}

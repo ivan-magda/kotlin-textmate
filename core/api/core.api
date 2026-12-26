@@ -41,7 +41,9 @@ public final class dev/textmate/grammar/TokenizeLineResult {
 	public final fun component1 ()Ljava/util/List;
 	public final fun component2 ()Ldev/textmate/grammar/tokenize/StateStack;
 	public final fun component3 ()Z
+	public final fun copy (Ljava/util/List;Ldev/textmate/grammar/tokenize/StateStack;)Ldev/textmate/grammar/TokenizeLineResult;
 	public final fun copy (Ljava/util/List;Ldev/textmate/grammar/tokenize/StateStack;Z)Ldev/textmate/grammar/TokenizeLineResult;
+	public static synthetic fun copy$default (Ldev/textmate/grammar/TokenizeLineResult;Ljava/util/List;Ldev/textmate/grammar/tokenize/StateStack;ILjava/lang/Object;)Ldev/textmate/grammar/TokenizeLineResult;
 	public static synthetic fun copy$default (Ldev/textmate/grammar/TokenizeLineResult;Ljava/util/List;Ldev/textmate/grammar/tokenize/StateStack;ZILjava/lang/Object;)Ldev/textmate/grammar/TokenizeLineResult;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getRuleStack ()Ldev/textmate/grammar/tokenize/StateStack;

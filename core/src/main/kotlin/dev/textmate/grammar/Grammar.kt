@@ -177,12 +177,13 @@ public class Grammar(
     }
 
     public fun tokenizeLine(lineText: String, prevState: StateStack? = null): TokenizeLineResult =
-        tokenizeLineWithDeadline(lineText, prevState, deadline = null)
+        tokenizeLineWithDeadline(lineText, prevState) { null }
 
     /**
-     * Tokenizes [lineText]. [timeLimit] is a cooperative limit checked between
-     * match iterations; a single regex match cannot be interrupted. Use
-     * [Duration.INFINITE] for no limit or [Duration.ZERO] to stop immediately.
+     * Tokenizes [lineText] with a cooperative [timeLimit]. The budget starts after
+     * preparing the grammar, injections and encoded input. Checks run between
+     * match iterations and cannot interrupt an individual regex search.
+     * [Duration.INFINITE] disables the limit. [Duration.ZERO] skips matching.
      */
     public fun tokenizeLine(
         lineText: String,
@@ -190,15 +191,16 @@ public class Grammar(
         timeLimit: Duration
     ): TokenizeLineResult {
         validateTimeLimit(timeLimit)
-        return tokenizeLineWithDeadline(lineText, prevState, deadlineFor(timeLimit))
+        return tokenizeLineWithDeadline(lineText, prevState) { deadlineFor(timeLimit) }
     }
 
     internal fun tokenizeLineWithDeadline(
         lineText: String,
         prevState: StateStack?,
-        deadline: Deadline?
+        startDeadline: () -> Deadline?
     ): TokenizeLineResult {
         val (rootId, _) = ensureCompiled()
+        getInjections()
 
         val isFirstLine: Boolean
         val state: StateStackImpl
@@ -240,7 +242,7 @@ public class Grammar(
             stack = state,
             lineTokens = lineTokens,
             checkWhile = true,
-            deadline = deadline
+            deadline = startDeadline()
         )
 
         val tokens = lineTokens.getResult(result.stack, lineLength)

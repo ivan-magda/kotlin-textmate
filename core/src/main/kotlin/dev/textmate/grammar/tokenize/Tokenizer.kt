@@ -115,22 +115,16 @@ internal fun tokenizeString(
 
             currentStack = currentStack.withContentNameScopesList(currentStack.nameScopesList)
 
-            if (handleCaptures(
-                    grammar,
-                    lineText,
-                    currentIsFirstLine,
-                    currentStack,
-                    lineTokens,
-                    poppedRule.endCaptures,
-                    captureIndices,
-                    deadline
-                )
-            ) {
-                lineTokens.produce(currentStack, lineLength)
-                stoppedEarly = true
-                break
-            }
-
+            stoppedEarly = handleCaptures(
+                grammar,
+                lineText,
+                currentIsFirstLine,
+                currentStack,
+                lineTokens,
+                poppedRule.endCaptures,
+                captureIndices,
+                deadline
+            )
             lineTokens.produce(currentStack, captureIndices[0].end)
 
             // pop
@@ -173,24 +167,26 @@ internal fun tokenizeString(
                 contentNameScopesList = nameScopesList
             )
 
+            val captures = when (rule) {
+                is BeginEndRule -> rule.beginCaptures
+                is BeginWhileRule -> rule.beginCaptures
+                is MatchRule -> rule.captures
+                else -> emptyList()
+            }
+            stoppedEarly = handleCaptures(
+                grammar,
+                lineText,
+                currentIsFirstLine,
+                currentStack,
+                lineTokens,
+                captures,
+                captureIndices,
+                deadline
+            )
+            lineTokens.produce(currentStack, captureIndices[0].end)
+
             when (rule) {
                 is BeginEndRule -> {
-                    if (handleCaptures(
-                            grammar,
-                            lineText,
-                            currentIsFirstLine,
-                            currentStack,
-                            lineTokens,
-                            rule.beginCaptures,
-                            captureIndices,
-                            deadline
-                        )
-                    ) {
-                        lineTokens.produce(currentStack, lineLength)
-                        stoppedEarly = true
-                        break
-                    }
-                    lineTokens.produce(currentStack, captureIndices[0].end)
                     anchorPosition = captureIndices[0].end
 
                     val contentName = rule.getContentName(lineText.content, captureIndices)
@@ -212,22 +208,6 @@ internal fun tokenizeString(
                 }
 
                 is BeginWhileRule -> {
-                    if (handleCaptures(
-                            grammar,
-                            lineText,
-                            currentIsFirstLine,
-                            currentStack,
-                            lineTokens,
-                            rule.beginCaptures,
-                            captureIndices,
-                            deadline
-                        )
-                    ) {
-                        lineTokens.produce(currentStack, lineLength)
-                        stoppedEarly = true
-                        break
-                    }
-                    lineTokens.produce(currentStack, captureIndices[0].end)
                     anchorPosition = captureIndices[0].end
 
                     val contentName = rule.getContentName(lineText.content, captureIndices)
@@ -249,23 +229,6 @@ internal fun tokenizeString(
                 }
 
                 is MatchRule -> {
-                    if (handleCaptures(
-                            grammar,
-                            lineText,
-                            currentIsFirstLine,
-                            currentStack,
-                            lineTokens,
-                            rule.captures,
-                            captureIndices,
-                            deadline
-                        )
-                    ) {
-                        lineTokens.produce(currentStack, lineLength)
-                        stoppedEarly = true
-                        break
-                    }
-                    lineTokens.produce(currentStack, captureIndices[0].end)
-
                     // pop rule immediately since it is a MatchRule
                     currentStack = currentStack.pop() ?: currentStack
 
@@ -277,11 +240,14 @@ internal fun tokenizeString(
                     }
                 }
 
-                else -> {
-                    // IncludeOnlyRule or CaptureRule — should not reach here via match
-                    lineTokens.produce(currentStack, captureIndices[0].end)
-                }
+                else -> Unit
             }
+        }
+
+        // Finish the outer match before stopping so the next line gets a complete stack frame.
+        if (stoppedEarly) {
+            lineTokens.produce(currentStack, lineLength)
+            break
         }
 
         if (captureIndices[0].end > currentLinePos) {

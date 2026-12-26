@@ -4,7 +4,9 @@ import dev.textmate.grammar.raw.RawGrammar
 import dev.textmate.grammar.raw.RawRule
 import dev.textmate.grammar.tokenize.Deadline
 import dev.textmate.grammar.tokenize.StateStackImpl
+import dev.textmate.regex.IOnigLib
 import dev.textmate.regex.JoniOnigLib
+import dev.textmate.regex.OnigString
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -13,6 +15,7 @@ import org.junit.Test
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TestTimeSource
 
 class TimeLimitTest {
 
@@ -53,6 +56,38 @@ class TimeLimitTest {
     }
 
     @Test
+    fun `cold preparation and encoding do not consume the matching budget`() {
+        val clock = TestTimeSource()
+        val onig = object : IOnigLib by JoniOnigLib() {
+            override fun createOnigString(str: String): OnigString {
+                clock += 1.seconds
+                return OnigString(str)
+            }
+        }
+        val raw = RawGrammar(scopeName = "source.host", patterns = listOf(RawRule(include = "source.ext")))
+        val tokenizer = Grammar(
+            raw.scopeName,
+            raw,
+            onig,
+            grammarLookup = {
+                clock += 1.seconds
+                RawGrammar(scopeName = it, patterns = simplePatterns)
+            },
+            injectionLookup = {
+                clock += 1.seconds
+                emptyList()
+            }
+        )
+
+        val result = tokenizer.tokenizeLineWithDeadline("ab", null) {
+            val start = clock.markNow()
+            Deadline { start.elapsedNow() >= 1.seconds }
+        }
+        assertFalse(result.stoppedEarly)
+        assertEquals(listOf("first.test", "second.test"), result.tokens.map { it.scopes.last() })
+    }
+
+    @Test
     fun `zero time limit stops immediately and still covers the line`() {
         val line = "ab"
         val tokenizer = grammar()
@@ -72,7 +107,7 @@ class TimeLimitTest {
         val tokenizer = grammar()
 
         val deadline = ExpireAfterChecks(2)
-        val text = tokenizer.tokenizeLineWithDeadline(line, null, deadline)
+        val text = tokenizer.tokenizeLineWithDeadline(line, null) { deadline }
         assertTrue(text.stoppedEarly)
         assertEquals(3, deadline.checks)
         assertEquals(listOf(0, 1), text.tokens.map { it.startIndex })
@@ -99,7 +134,7 @@ class TimeLimitTest {
         assertFalse(complete.stoppedEarly)
         assertEquals(1, complete.ruleStack.depth)
 
-        val stopped = tokenizer.tokenizeLineWithDeadline("/*x*/", null, ExpireAfterChecks(2))
+        val stopped = tokenizer.tokenizeLineWithDeadline("/*x*/", null) { ExpireAfterChecks(2) }
         assertTrue(stopped.stoppedEarly)
         assertEquals(2, stopped.ruleStack.depth)
         assertTrue(stopped.ruleStack is StateStackImpl)
@@ -114,6 +149,7 @@ class TimeLimitTest {
             patterns = listOf(
                 RawRule(
                     match = "ab",
+                    name = "capture.outer",
                     captures = mapOf(
                         "0" to RawRule(
                             patterns = listOf(
@@ -122,16 +158,63 @@ class TimeLimitTest {
                             )
                         )
                     )
-                )
+                ),
+                RawRule(match = "val", name = "keyword.test")
             )
         )
 
         val deadline = ExpireAfterChecks(2)
-        val result = tokenizer.tokenizeLineWithDeadline("ab", null, deadline)
+        val result = tokenizer.tokenizeLineWithDeadline("ab", null) { deadline }
 
         assertTrue(result.stoppedEarly)
         assertEquals(3, deadline.checks)
         assertTrue(result.tokens.isNotEmpty())
+        val next = tokenizer.tokenizeLine("val", result.ruleStack)
+        assertEquals(listOf("source.timelimit", "keyword.test"), next.tokens.single().scopes)
+    }
+
+    @Test
+    fun `timeout in delimiter captures preserves the matched block transition`() {
+        val captures = mapOf("0" to RawRule(patterns = listOf(RawRule(match = "tag"))))
+        val tokenizer = grammar(
+            listOf(
+                RawRule(
+                    begin = "<(\\w+)>",
+                    end = "</\\1>",
+                    contentName = "inside.test",
+                    beginCaptures = captures,
+                    endCaptures = captures
+                )
+            )
+        )
+
+        val opened = tokenizer.tokenizeLineWithDeadline("<tag>", null) { ExpireAfterChecks(2) }
+        assertTrue(opened.stoppedEarly)
+        val body = tokenizer.tokenizeLine("text", opened.ruleStack)
+        assertEquals("inside.test", body.tokens.single().scopes.last())
+
+        val closed = tokenizer.tokenizeLineWithDeadline("</tag>", body.ruleStack) { ExpireAfterChecks(2) }
+        assertTrue(closed.stoppedEarly)
+        assertEquals(1, closed.ruleStack.depth)
+    }
+
+    @Test
+    fun `timeout in begin captures preserves the while pattern for the next line`() {
+        val tokenizer = grammar(
+            listOf(
+                RawRule(
+                    begin = "^(>) start",
+                    whilePattern = "^\\1",
+                    name = "quote.test",
+                    beginCaptures = mapOf("0" to RawRule(patterns = listOf(RawRule(match = ">"))))
+                )
+            )
+        )
+
+        val first = tokenizer.tokenizeLineWithDeadline("> start", null) { ExpireAfterChecks(2) }
+        assertTrue(first.stoppedEarly)
+        val next = tokenizer.tokenizeLine("> text", first.ruleStack)
+        assertEquals("quote.test", next.tokens.last().scopes.last())
     }
 
     @Test
