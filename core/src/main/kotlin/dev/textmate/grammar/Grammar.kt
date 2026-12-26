@@ -297,6 +297,36 @@ public class Grammar @JvmOverloads constructor(
         )
     }
 
+    private fun createInitialState(rootId: RuleId): StateStackImpl {
+        val rootRule = getRule(rootId)
+        val rootScopeName = rootRule?.getName(null, null) ?: rootScopeName
+
+        val defaultAttributes = basicScopeAttributesProvider.getDefaultAttributes()
+        val defaultStyle = themeProvider.getDefaults()
+        val initialMetadata = EncodedTokenAttributes.EMPTY.with(
+            languageId = defaultAttributes.languageId,
+            tokenType = defaultAttributes.tokenType,
+            fontStyle = defaultStyle.fontStyle,
+            foreground = defaultStyle.foregroundId.takeIf { it in 1..FOREGROUND_COLOR_ID_MAX },
+            background = defaultStyle.backgroundId.takeIf { it in 1..BACKGROUND_COLOR_ID_MAX }
+        )
+        val scopeList = AttributedScopeStack.createRootAndLookUpScopeName(
+            rootScopeName,
+            initialMetadata,
+            this
+        )
+        return StateStackImpl(
+            parent = null,
+            ruleId = rootId,
+            enterPos = -1,
+            anchorPos = -1,
+            beginRuleCapturedEOL = false,
+            endRule = null,
+            nameScopesList = scopeList,
+            contentNameScopesList = scopeList
+        )
+    }
+
     private fun tokenize(
         lineText: String,
         prevState: StateStack?,
@@ -311,34 +341,7 @@ public class Grammar @JvmOverloads constructor(
 
         if (prevState == null || prevState === INITIAL) {
             isFirstLine = true
-
-            val rootRule = getRule(rootId)
-            val rootScopeName = rootRule?.getName(null, null) ?: rootScopeName
-
-            val defaultAttributes = basicScopeAttributesProvider.getDefaultAttributes()
-            val defaultStyle = themeProvider.getDefaults()
-            val initialMetadata = EncodedTokenAttributes.EMPTY.with(
-                languageId = defaultAttributes.languageId,
-                tokenType = defaultAttributes.tokenType,
-                fontStyle = defaultStyle.fontStyle,
-                foreground = defaultStyle.foregroundId,
-                background = defaultStyle.backgroundId
-            )
-            val scopeList = AttributedScopeStack.createRootAndLookUpScopeName(
-                rootScopeName,
-                initialMetadata,
-                this
-            )
-            state = StateStackImpl(
-                parent = null,
-                ruleId = rootId,
-                enterPos = -1,
-                anchorPos = -1,
-                beginRuleCapturedEOL = false,
-                endRule = null,
-                nameScopesList = scopeList,
-                contentNameScopesList = scopeList
-            )
+            state = createInitialState(rootId)
         } else {
             isFirstLine = false
             val prevStack = prevState as? StateStackImpl

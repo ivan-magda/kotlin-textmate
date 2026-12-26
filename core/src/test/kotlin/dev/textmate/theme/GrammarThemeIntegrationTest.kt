@@ -118,3 +118,78 @@ class GrammarThemeIntegrationTest {
         assertEquals(theme.getColorMap(), registry.getColorMap())
     }
 }
+
+class ManyColorThemeTest {
+
+    @Test
+    fun `theme with 303 colors and a late background tokenizes within metadata range`() {
+        val rules = (1..300).map { index ->
+            RawThemeSetting(
+                scope = "color.${index.toString().padStart(3, '0')}",
+                settings = RawThemeStyle(foreground = "#%06X".format(0x100000 + index))
+            )
+        } + RawThemeSetting(
+            scope = "overflow",
+            settings = RawThemeStyle(background = "#ABCDEF")
+        )
+        val theme = Theme.createFromRawTheme(
+            RawTheme(
+                name = "ManyColors",
+                colors = mapOf(
+                    "editor.foreground" to "#111111",
+                    "editor.background" to "#222222"
+                ),
+                tokenColors = rules
+            )
+        )
+        val raw = RawGrammar(
+            scopeName = "source.many",
+            patterns = listOf(RawRule(match = "zzz", name = "overflow"))
+        )
+        val grammar = Grammar(
+            rootScopeName = raw.scopeName,
+            rawGrammar = raw,
+            onigLib = JoniOnigLib(),
+            themeProvider = theme
+        )
+
+        val token = grammar.tokenizeLine("zzz").tokens.single()
+
+        assertEquals("#ABCDEF", theme.getColor(token.metadata.background))
+        assertEquals("#111111", theme.getColor(token.metadata.foreground))
+    }
+
+    @Test
+    fun `more than 255 distinct backgrounds fall back instead of failing tokenization`() {
+        val rules = (1..260).map { index ->
+            RawThemeSetting(
+                scope = "bg.${index.toString().padStart(3, '0')}",
+                settings = RawThemeStyle(background = "#%06X".format(0x200000 + index))
+            )
+        }
+        val theme = Theme.createFromRawTheme(
+            RawTheme(
+                name = "TooManyBackgrounds",
+                colors = mapOf(
+                    "editor.foreground" to "#111111",
+                    "editor.background" to "#222222"
+                ),
+                tokenColors = rules
+            )
+        )
+        val raw = RawGrammar(
+            scopeName = "source.many",
+            patterns = listOf(RawRule(match = "zzz", name = "bg.260"))
+        )
+        val grammar = Grammar(
+            rootScopeName = raw.scopeName,
+            rawGrammar = raw,
+            onigLib = JoniOnigLib(),
+            themeProvider = theme
+        )
+
+        val token = grammar.tokenizeLine("zzz").tokens.single()
+
+        assertEquals("#222222", theme.getColor(token.metadata.background))
+    }
+}

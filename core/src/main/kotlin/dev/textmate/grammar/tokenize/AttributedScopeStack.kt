@@ -1,6 +1,8 @@
 package dev.textmate.grammar.tokenize
 
+import dev.textmate.grammar.BACKGROUND_COLOR_ID_MAX
 import dev.textmate.grammar.EncodedTokenAttributes
+import dev.textmate.grammar.FOREGROUND_COLOR_ID_MAX
 import dev.textmate.grammar.Grammar
 import dev.textmate.theme.StyleAttributes
 
@@ -47,8 +49,8 @@ public class AttributedScopeStack private constructor(
                 languageId = basicScopeAttributes.languageId.takeIf { it != 0 },
                 tokenType = basicScopeAttributes.tokenType,
                 fontStyle = styleAttributes?.fontStyle,
-                foreground = styleAttributes?.foregroundId?.takeIf { it != 0 },
-                background = styleAttributes?.backgroundId?.takeIf { it != 0 }
+                foreground = styleAttributes?.foregroundId?.takeIf { it in 1..FOREGROUND_COLOR_ID_MAX },
+                background = styleAttributes?.backgroundId?.takeIf { it in 1..BACKGROUND_COLOR_ID_MAX }
             )
         }
 

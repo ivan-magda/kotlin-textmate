@@ -208,6 +208,13 @@ private fun resolveParsedThemeRules(
         backgroundId = resolvedColorMap.getId(defaultBackground)
     )
 
+    // Background IDs are stored in 8 bits, while foreground IDs get 9 bits.
+    // Register backgrounds first so a large theme's backgrounds stay in range
+    // even when many foreground colors are defined.
+    for (index in ruleIndex until sortedRules.size) {
+        sortedRules[index].background?.let { resolvedColorMap.getId(it) }
+    }
+
     val root = ThemeTrieElement(
         ThemeTrieElementRule(
             scopeDepth = 0,
