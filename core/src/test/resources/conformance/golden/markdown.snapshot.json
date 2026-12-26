@@ -463,6 +463,63 @@
               ]
             }
           ]
+        },
+        {
+          "line": "```json",
+          "tokens": [
+            {
+              "value": "```",
+              "scopes": [
+                "text.html.markdown",
+                "markup.fenced_code.block.markdown",
+                "punctuation.definition.markdown"
+              ]
+            },
+            {
+              "value": "json",
+              "scopes": [
+                "text.html.markdown",
+                "markup.fenced_code.block.markdown",
+                "fenced_code.block.language"
+              ]
+            }
+          ]
+        },
+        {
+          "line": "{\"key\":true}",
+          "tokens": [
+            {
+              "value": "{\"key\":true}",
+              "scopes": [
+                "text.html.markdown",
+                "markup.fenced_code.block.markdown"
+              ]
+            }
+          ]
+        },
+        {
+          "line": "```",
+          "tokens": [
+            {
+              "value": "```",
+              "scopes": [
+                "text.html.markdown",
+                "markup.fenced_code.block.markdown",
+                "punctuation.definition.markdown"
+              ]
+            }
+          ]
+        },
+        {
+          "line": "",
+          "tokens": [
+            {
+              "value": "",
+              "scopes": [
+                "text.html.markdown"
+              ]
+            }
+          ]
         }
       ]
     },

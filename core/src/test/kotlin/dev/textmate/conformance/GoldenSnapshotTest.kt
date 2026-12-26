@@ -14,7 +14,7 @@ class GoldenSnapshotTest(
     companion object {
         @JvmStatic
         @Parameterized.Parameters(name = "{0}")
-        fun grammars(): List<Array<Any>> = listOf(
+        fun grammars(): List<Array<String>> = listOf(
             arrayOf("JSON", "grammars/JSON.tmLanguage.json", "conformance/golden/json.snapshot.json"),
             arrayOf("Kotlin", "grammars/kotlin.tmLanguage.json", "conformance/golden/kotlin.snapshot.json"),
             arrayOf("Markdown", "grammars/markdown.tmLanguage.json", "conformance/golden/markdown.snapshot.json"),
