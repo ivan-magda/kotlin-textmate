@@ -84,6 +84,22 @@ RedCMD reports ~500k chars/sec in VS Code with the same grammar — about 4.7x f
 
 Sources: vscode-textmate numbers from its own benchmarks, syntect from `syncat` benches, Atom from GitHub blog posts.
 
+## Regex Engine Microbenchmarks
+
+`OnigBenchmark` isolates `OnigString` UTF-8 offset conversion and `OnigScanner` overhead on ASCII and mixed multi-byte text (accented characters, CJK, and emoji).
+
+```bash
+# Build the benchmark JARs
+./gradlew :benchmark:mainBenchmarkJar :benchmark:jar
+CP="benchmark/build/benchmarks/main/jars/benchmark-main-jmh-JMH.jar:benchmark/build/libs/benchmark.jar:core/build/libs/core.jar"
+
+# Run the Onig microbenchmarks
+java -cp "$CP" org.openjdk.jmh.Main OnigBenchmark -p scenario=ascii,mixed
+
+# Allocation profile for the Onig microbenchmarks
+java -cp "$CP" org.openjdk.jmh.Main OnigBenchmark -p scenario=mixed -prof gc -f 3 -wi 5 -i 5
+```
+
 ## Running Benchmarks
 
 ```bash
@@ -94,6 +110,7 @@ Sources: vscode-textmate numbers from its own benchmarks, syntect from `syncat` 
 ./gradlew :benchmark:smokeBenchmark
 
 # Allocation profiling (manual JAR)
-./gradlew :benchmark:mainBenchmarkJar
-java -jar benchmark/build/benchmarks/main/jars/main-benchmark.jar -prof gc -f 3 -wi 5 -i 5
+./gradlew :benchmark:mainBenchmarkJar :benchmark:jar
+CP="benchmark/build/benchmarks/main/jars/benchmark-main-jmh-JMH.jar:benchmark/build/libs/benchmark.jar:core/build/libs/core.jar"
+java -cp "$CP" org.openjdk.jmh.Main -prof gc -f 3 -wi 5 -i 5 TokenizerBenchmark
 ```
