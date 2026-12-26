@@ -1,11 +1,15 @@
 package dev.textmate.sample
 
 import android.content.res.AssetManager
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -28,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.textmate.compose.CodeBlock
 import dev.textmate.compose.CodeBlockDefaults
@@ -136,6 +141,7 @@ private fun loadResources(assets: AssetManager): LoadedResources {
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge(statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT))
         setContent {
             MaterialTheme {
                 SampleApp(assets)
@@ -193,9 +199,10 @@ private fun MainScreen(resources: LoadedResources) {
     val theme = if (isDark) resources.darkTheme else resources.lightTheme
 
     Scaffold(
+        modifier = Modifier.displayCutoutPadding(),
         topBar = {
             TopAppBar(
-                title = { Text("KotlinTextMate") },
+                title = { Text("KotlinTextMate", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 actions = {
                     Text(if (isSoftWrap) "Wrap" else "Scroll")
                     Switch(checked = isSoftWrap, onCheckedChange = { isSoftWrap = it })
