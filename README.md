@@ -38,10 +38,10 @@ repositories {
 
 dependencies {
     // Android + Jetpack Compose (pulls in `core` transitively)
-    implementation("io.github.ivan-magda:kotlin-textmate-compose:0.3.1")
+    implementation("io.github.ivan-magda:kotlin-textmate-compose:0.4.0")
 
     // Or, for JVM-only consumers, depend on the tokenizer alone:
-    implementation("io.github.ivan-magda:kotlin-textmate-core:0.3.1")
+    implementation("io.github.ivan-magda:kotlin-textmate-core:0.4.0")
 }
 ```
 
@@ -91,9 +91,8 @@ for (line in code.lines()) {
 
 ## Packed tokens for editors
 
-The following API is available in the development build. The published 0.3.1 artifacts
-above predate it. Use `tokenizeLine` when you need the original scopes. Use
-`tokenizeLine2` when your renderer consumes styled spans.
+Use `tokenizeLine` when you need the original scopes. Use `tokenizeLine2` when
+your renderer consumes styled spans.
 
 Pass one line without its line separator. Each pair in the returned `IntArray` contains
 a UTF-16 start offset and a 32-bit word. The next start or the original line length
