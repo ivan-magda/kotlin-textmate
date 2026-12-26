@@ -32,8 +32,8 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v5
 
-      - name: Run core tests
-        run: ./gradlew :core:test
+      - name: Run core and Compose UI unit tests
+        run: ./gradlew :core:test :compose-ui:testDebugUnitTest :compose-ui:testReleaseUnitTest --continue
 
       - name: Check build plugins
         run: ./gradlew -p build-logic check
@@ -60,10 +60,19 @@ jobs:
             -Dmaven.repo.local="$RUNNER_TEMP/maven-local" \
             --no-build-cache --no-configuration-cache
 
-      - name: Upload test results
+      - name: Upload core test results
         uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
           name: test-results
           path: core/build/reports/tests/
+          retention-days: 7
+
+      - name: Upload Compose UI unit test results
+        uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: compose-ui-test-results
+          path: compose-ui/build/reports/tests/
+          if-no-files-found: ignore
           retention-days: 7
