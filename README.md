@@ -21,7 +21,7 @@ KotlinTextMate ports vscode-textmate to Kotlin with Compose integration and publ
 
 ## Features
 
-- Loads standard `.tmLanguage.json` grammars — the same files VS Code uses
+- Loads standard TextMate grammars in JSON (`.tmLanguage.json`) and XML plist (`.tmLanguage`, `.plist`) formats — the same formats VS Code uses
 - VS Code JSON theme support (Dark+, Light+, or any `tokenColors`-based theme)
 - Jetpack Compose `CodeBlock` composable with `AnnotatedString` output
 - [Joni](https://github.com/jruby/joni) (Java Oniguruma) regex engine with graceful fallback for unsupported patterns
@@ -48,7 +48,7 @@ dependencies {
 ## Quick start
 
 ```kotlin
-// Load a grammar
+// Load a JSON grammar
 val rawGrammar = assets.open("grammars/kotlin.tmLanguage.json")
     .use { GrammarReader.readGrammar(it) }
 val grammar = Grammar(rawGrammar.scopeName, rawGrammar, JoniOnigLib())
@@ -67,6 +67,8 @@ CodeBlock(
     theme = theme,
 )
 ```
+
+For XML plist grammars, use `GrammarReader.readGrammarFromPlist(...)`.
 
 For custom rendering without `CodeBlock`:
 

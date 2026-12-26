@@ -11,7 +11,7 @@ import com.google.gson.stream.JsonToken
 import com.google.gson.stream.JsonWriter
 
 /**
- * Top-level TextMate grammar, as loaded from a .tmLanguage.json file.
+ * Top-level TextMate grammar, as loaded from a JSON or XML property list grammar file.
  */
 public data class RawGrammar(
     public val scopeName: String,

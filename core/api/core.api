@@ -147,6 +147,14 @@ public final class dev/textmate/grammar/raw/GrammarReader {
 	public final fun readGrammar (Ljava/io/InputStream;)Ldev/textmate/grammar/raw/RawGrammar;
 	public final fun readGrammar (Ljava/io/Reader;)Ldev/textmate/grammar/raw/RawGrammar;
 	public final fun readGrammar (Ljava/lang/String;)Ldev/textmate/grammar/raw/RawGrammar;
+	public final fun readGrammarFromPlist (Ljava/io/InputStream;)Ldev/textmate/grammar/raw/RawGrammar;
+	public final fun readGrammarFromPlist (Ljava/io/Reader;)Ldev/textmate/grammar/raw/RawGrammar;
+	public final fun readGrammarFromPlist (Ljava/lang/String;)Ldev/textmate/grammar/raw/RawGrammar;
+}
+
+public final class dev/textmate/grammar/raw/PlistParseException : java/lang/RuntimeException {
+	public fun <init> (Ljava/lang/String;I)V
+	public final fun getOffset ()I
 }
 
 public final class dev/textmate/grammar/raw/RawGrammar {
