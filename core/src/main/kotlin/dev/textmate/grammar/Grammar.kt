@@ -8,16 +8,20 @@ import dev.textmate.grammar.rule.Rule
 import dev.textmate.grammar.rule.RuleFactory
 import dev.textmate.grammar.rule.RuleId
 import dev.textmate.grammar.tokenize.AttributedScopeStack
+import dev.textmate.grammar.tokenize.Deadline
 import dev.textmate.grammar.tokenize.INITIAL
 import dev.textmate.grammar.tokenize.LineTokens
 import dev.textmate.grammar.tokenize.StateStack
 import dev.textmate.grammar.tokenize.StateStackImpl
+import dev.textmate.grammar.tokenize.deadlineFor
 import dev.textmate.grammar.tokenize.tokenizeString
+import dev.textmate.grammar.tokenize.validateTimeLimit
 import dev.textmate.regex.IOnigLib
 import dev.textmate.regex.OnigScanner
 import dev.textmate.regex.OnigString
 import dev.textmate.registry.PendingLoad
 import java.util.*
+import kotlin.time.Duration
 
 /**
  * Main Grammar class — compiles a [RawGrammar] into rules and tokenizes lines.
@@ -224,7 +228,29 @@ public class Grammar @JvmOverloads constructor(
     }
 
     @JvmOverloads
-    public fun tokenizeLine(lineText: String, prevState: StateStack? = null): TokenizeLineResult {
+    public fun tokenizeLine(lineText: String, prevState: StateStack? = null): TokenizeLineResult =
+        tokenizeLineWithDeadline(lineText, prevState) { null }
+
+    /**
+     * Tokenizes [lineText] with a cooperative [timeLimit]. The budget starts after
+     * preparing the grammar, injections and encoded input. Checks run between
+     * match iterations and cannot interrupt an individual regex search.
+     * [Duration.INFINITE] disables the limit. [Duration.ZERO] skips matching.
+     */
+    public fun tokenizeLine(
+        lineText: String,
+        prevState: StateStack?,
+        timeLimit: Duration
+    ): TokenizeLineResult {
+        validateTimeLimit(timeLimit)
+        return tokenizeLineWithDeadline(lineText, prevState) { deadlineFor(timeLimit) }
+    }
+
+    internal fun tokenizeLineWithDeadline(
+        lineText: String,
+        prevState: StateStack?,
+        startDeadline: () -> Deadline?
+    ): TokenizeLineResult {
         val prepared = ensurePrepared()
         val rootId = prepared.rootId
 
@@ -260,19 +286,24 @@ public class Grammar @JvmOverloads constructor(
         val lineLength = onigLineText.content.length
 
         val lineTokens = LineTokens()
-        val resultStack = tokenizeString(
+        val result = tokenizeString(
             grammar = this,
             lineText = onigLineText,
             isFirstLine = isFirstLine,
             linePos = 0,
             stack = state,
             lineTokens = lineTokens,
-            checkWhile = true
+            checkWhile = true,
+            deadline = startDeadline()
         )
 
-        val tokens = lineTokens.getResult(resultStack, lineLength)
+        val tokens = lineTokens.getResult(result.stack, lineLength)
 
-        return TokenizeLineResult(tokens = tokens, ruleStack = resultStack)
+        return TokenizeLineResult(
+            tokens = tokens,
+            ruleStack = result.stack,
+            stoppedEarly = result.stoppedEarly
+        )
     }
 
     private class PreparedGrammar(
