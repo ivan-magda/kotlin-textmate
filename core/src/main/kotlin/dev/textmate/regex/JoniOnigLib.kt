@@ -22,19 +22,28 @@ public class JoniOnigLib : IOnigLib {
     private val nextPatternId: AtomicInteger = AtomicInteger()
     private val patternCaches: PatternCacheStore = PatternCacheStore()
 
-    /** Number of unique regex patterns that fell back to the never-matching sentinel. */
+    /** Number of unique static grammar patterns that fell back to the never-matching sentinel. */
     internal val sentinelPatternCount: Int get() = _sentinelPatterns.size
 
     internal val cachedPatternCount: Int get() = patternDefinitions.size
 
     internal val currentThreadCacheSlotCount: Int get() = patternCaches.slotCountForCurrentThread()
 
-    override fun createOnigScanner(patterns: List<String>): OnigScanner =
-        createOnigScanner(patterns, List(patterns.size) { true })
-
-    internal fun createOnigScanner(patterns: List<String>, cacheablePatterns: List<Boolean>): OnigScanner {
+    override fun createOnigScanner(patterns: List<String>): OnigScanner {
+        if (patterns !is GrammarPatterns) {
+            // External callers and decorators that copy the list may supply document-derived patterns.
+            // Keep both the compiled regexes and their search slots local to this scanner.
+            val definitions = patterns.mapIndexed { index, pattern ->
+                compilePattern(pattern, id = index, trackSentinel = false)
+            }
+            return JoniOnigScanner(definitions, PatternCacheStore())
+        }
         val definitions = patterns.mapIndexed { index, pattern ->
-            patternFor(pattern, cacheablePatterns[index])
+            if (patterns.isDynamic(index)) {
+                compilePattern(pattern, id = -1, trackSentinel = false)
+            } else {
+                sharedPattern(pattern)
+            }
         }
         return JoniOnigScanner(definitions, patternCaches)
     }
@@ -43,15 +52,14 @@ public class JoniOnigLib : IOnigLib {
         return OnigString(str)
     }
 
-    private fun patternFor(pattern: String, cacheable: Boolean): PatternDefinition {
-        if (!cacheable) return compilePattern(pattern, cacheable = false, id = -1)
+    private fun sharedPattern(pattern: String): PatternDefinition {
         return patternDefinitions[pattern] ?: run {
-            val definition = compilePattern(pattern, cacheable = true, id = nextPatternId.getAndIncrement())
+            val definition = compilePattern(pattern, id = nextPatternId.getAndIncrement(), trackSentinel = true)
             patternDefinitions.putIfAbsent(pattern, definition) ?: definition
         }
     }
 
-    private fun compilePattern(pattern: String, cacheable: Boolean, id: Int): PatternDefinition {
+    private fun compilePattern(pattern: String, id: Int, trackSentinel: Boolean): PatternDefinition {
         val patternBytes = pattern.toByteArray(Charsets.UTF_8)
         val regex = try {
             Regex(
@@ -64,13 +72,13 @@ public class JoniOnigLib : IOnigLib {
                 WarnCallback.NONE
             )
         } catch (_: JOniException) {
-            if (cacheable) _sentinelPatterns.add(pattern)
+            if (trackSentinel) _sentinelPatterns.add(pattern)
             NEVER_MATCH_REGEX
         }
         return PatternDefinition(
             id = id,
             regex = regex,
-            useSearchCache = cacheable && !pattern.contains("\\G") && !pattern.contains("\\K")
+            useSearchCache = id >= 0 && !pattern.contains("\\G") && !pattern.contains("\\K")
         )
     }
 

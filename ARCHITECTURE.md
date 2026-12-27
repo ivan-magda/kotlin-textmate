@@ -38,7 +38,7 @@ KotlinTextMate/
 │   └── dev.textmate
 │       ├── regex/          Joni wrapper
 │       ├── grammar/
-│       │   ├── raw/        JSON parsing
+│       │   ├── raw/        JSON and XML plist grammar loading
 │       │   ├── rule/       Rule compilation
 │       │   └── tokenize/   Tokenizer + state
 │       ├── theme/          Theme engine
@@ -63,7 +63,7 @@ script reference and stays compatible with the configuration cache.
 
 - **regex/** — Joni-based Oniguruma wrapper. `IOnigLib`/`OnigScanner` interfaces abstract the regex engine. `OnigString` handles UTF-8 byte↔char offset conversion (critical because Joni operates on byte offsets while the API uses char offsets).
 - **grammar/** — Public API entry point: `Grammar` class (compiles raw grammars and exposes `tokenizeLine()` and `tokenizeLine2()`), `Token`/`TokenizeLineResult`, `TextMateGrammar` (version constant). Injection support lives here too: `InjectionSelectorParser` (port of `matcher.ts`) and `InjectionRule` (inline `injections` plus external `injectionSelector` grammars).
-- **grammar/raw/** — Data classes (`RawGrammar`, `RawRule`) and `GrammarReader` for parsing `.tmLanguage.json` files. Captures are `Map<String, RawRule>` (no separate `RawCapture` type — see [No separate RawCapture type](#no-separate-rawcapture-type)). `RawRule` is fully immutable (all `val` fields) and safe to share across `Grammar` instances.
+- **grammar/raw/** — Data classes (`RawGrammar`, `RawRule`) and `GrammarReader` for loading JSON and XML plist grammars. Captures are `Map<String, RawRule>` (no separate `RawCapture` type — see [No separate RawCapture type](#no-separate-rawcapture-type)). `RawRule` is fully immutable (all `val` fields) and safe to share across `Grammar` instances.
 - **grammar/rule/** — Rule hierarchy and compilation: `sealed class Rule` (`CaptureRule`, `MatchRule`, `IncludeOnlyRule`, `BeginEndRule`, `BeginWhileRule`), `RuleFactory` (compiles `RawRule` → `Rule`), `RegExpSource`/`RegExpSourceList` (regex pattern management with anchor caching), `CompiledRule` (OnigScanner wrapper), `IRuleRegistry`/`IRuleFactoryHelper` interfaces. Implementation details are `internal`; `Rule` constructors are `internal` (only `RuleFactory` creates them). `IRuleRegistry.getRule()` returns nullable `Rule?` to handle circular references during compilation.
 - **grammar/tokenize/** — Tokenization engine and state: `Tokenizer.kt` (core `tokenizeString` loop), `LineTokens` (token accumulator), `StateStack`/`StateStackImpl` (parser state across lines), `ScopeStack`/`AttributedScopeStack` (scope name tracking).
 - **theme/** — Theme engine: `Theme` (scope-to-style resolution via `match()`), `ThemeReader` (JSON parsing, theme merging), `FontStyle`/`ResolvedStyle` (public API). Supports legacy (`settings`) and modern (`tokenColors`) VS Code theme formats. Theme files are production VS Code themes (stripped of JSONC trailing commas).
@@ -76,7 +76,8 @@ script reference and stays compatible with the configuration cache.
 | `src/onigLib.ts`                 | `regex/OnigInterfaces.kt`, `OnigString.kt`, `OnigTypes.kt`                                            | `IOnigLib`/`OnigScanner` interfaces                                 |
 | (vscode-oniguruma WASM)          | `regex/JoniOnigLib.kt`                                                                                | Joni (Java Oniguruma) with sentinel fallback                        |
 | `src/rawGrammar.ts`              | `grammar/raw/RawGrammar.kt`                                                                           | `RawGrammar`, `RawRule`. No separate `RawCapture` — uses `RawRule`  |
-| `src/grammarReader.ts`           | `grammar/raw/GrammarReader.kt`                                                                        | JSON only, no PList. Gson with `@SerializedName("while")`           |
+| `src/parseRawGrammar.ts` | `grammar/raw/GrammarReader.kt` | Callers select the format explicitly. Both readers use Gson adapters. |
+| `src/plist.ts` | `grammar/raw/PlistParser.kt`, `PlistGrammarDecoder.kt` | Iterative XML parsing followed by conversion to a Gson tree |
 | `src/rule.ts`                    | `grammar/rule/Rule.kt`, `RuleFactory.kt`, `RegExpSource.kt`, `RegExpSourceList.kt`, `CaptureUtils.kt` | `Rule` sealed hierarchy. `RuleFactory` is `internal object`         |
 | `src/rule.ts` (include parsing)  | `grammar/rule/IncludeReference.kt`                                                                    | Sealed class for `$self`, `$base`, `#name`, `scope`, `scope#rule`   |
 | `src/grammar/grammar.ts`         | `grammar/Grammar.kt`, `grammar/tokenize/LineTokens.kt`                                                | Shared loop with text and binary accumulators|
@@ -89,6 +90,14 @@ script reference and stays compatible with the configuration cache.
 | `src/encodedTokenAttributes.ts`  | `grammar/EncodedTokenAttributes.kt`, `theme/FontStyleMask.kt` | Metadata words with Java and Kotlin decoders |
 
 ## Key design decisions
+
+### Loading grammars
+
+Use `GrammarReader.readGrammar` for JSON and `readGrammarFromPlist` for XML.
+Both require a non-blank string `scopeName` before a grammar can enter the registry.
+The plist reader skips external declarations without fetching DTDs. It limits nesting
+to 255 dictionaries and arrays, including the root dictionary, before recursive
+conversion and deserialization. The optional `<plist>` wrapper adds no depth.
 
 ### Binary tokenization
 
@@ -123,9 +132,23 @@ representable color for IDs above 255 (background) or 511 (foreground).
 
 ### Graceful regex degradation
 
-Joni (Java Oniguruma) cannot compile patterns with backreferences inside lookbehind assertions (e.g., `(?<=_\1)`). Instead of crashing, `JoniOnigScanner.compilePattern()` catches `JOniException` and returns a never-matching sentinel regex `(?!)`. Pattern indices stay stable (critical for rule ID mapping). Unsupported patterns silently never match; text falls through to the parent scope.
+Joni (Java Oniguruma) cannot compile patterns with backreferences inside lookbehind assertions (e.g., `(?<=_\1)`). Instead of crashing, `JoniOnigLib.compilePattern()` catches `JOniException` and returns a never-matching sentinel regex `(?!)`. Pattern indices stay stable (critical for rule ID mapping). Unsupported patterns silently never match; text falls through to the parent scope.
 
-**Why:** A single unsupported pattern in a 3000-rule grammar should not crash the entire tokenizer. In practice, only 1 pattern out of the 4 shipped grammars is affected (Markdown strikethrough). The sentinel count is tracked internally for regression testing.
+**Why:** A single unsupported pattern in a 3000-rule grammar should not crash the entire tokenizer. In practice, only 1 pattern out of the 4 shipped grammars is affected (Markdown strikethrough). The internal sentinel count tracks unique static grammar patterns for regression testing.
+
+### Regex cache lifetime
+
+The rule compiler passes a read-only `GrammarPatterns` list through `IOnigLib`.
+A wrapper that forwards the list preserves the distinction between static patterns
+and `end` or `while` patterns built from document text. Joni shares compiled static
+patterns across scanners in the same library. Resolved delimiters stay with the
+active scanner and never receive a shared cache slot. If a wrapper copies the list
+or an external caller supplies plain strings, Joni keeps the compiled expressions
+and search caches local to that scanner.
+
+Each thread can reuse the last search for the same `OnigString` when moving
+forward without passing the match. Patterns with `\G` depend on the search start,
+and `\K` can hide a consumed prefix, so both bypass search-result reuse.
 
 ### Line time limits
 
@@ -184,9 +207,9 @@ vscode-textmate is single-threaded (JavaScript), so synchronization and immutabl
 - `StateStack`, `StateStackImpl` — immutable linked lists. `resetForLine()` returns a stack with transient positions cleared without mutating shared frames; `clone()` returns `this` because the stack is immutable. The same `prevState` can be reused concurrently for different tokenizations.
 - `Theme` and `TokenMetadataConfig` have immutable inputs and thread-safe lookup caches.
 - `ScopeStack`, `AttributedScopeStack` — immutable linked lists
-- `CompiledRule`, `JoniOnigScanner` — no mutable state during matching
-- `OnigString` — effectively immutable (`byteToCharOffsets` is `lazy` with synchronized default)
-- `JoniOnigLib` — stateless apart from a thread-safe sentinel-pattern set
+- `CompiledRule` and `JoniOnigScanner` share compiled patterns and isolate search results per thread.
+- `OnigString` builds both UTF-8 / UTF-16 offset maps together on first use for multibyte text. Treat its byte array as read-only.
+- `JoniOnigLib` uses concurrent collections for shared definitions and sentinel tracking.
 
 **Concurrency boundaries:**
 
@@ -200,7 +223,7 @@ vscode-textmate is single-threaded (JavaScript), so synchronization and immutabl
 
 **Faithful port with clean Kotlin idioms.** The codebase maps closely enough to vscode-textmate that cross-referencing is straightforward, but uses Kotlin idioms where they improve readability: sealed class hierarchy for rules, data classes for tokens, `internal` visibility for implementation details, `@SerializedName`/`@JsonAdapter` for Gson quirks.
 
-**Layered caching.** The three-level cache (per-rule `RegExpSourceList` → per-anchor-combination `CompiledRule` → Joni `Regex`) means regex compilation happens once during warmup and never again. This is the main reason tokenization is fast (~79k–458k lines/sec for Kotlin/JSON/Markdown; JavaScript is an outlier at ~10k — see [BENCHMARK.md](docs/BENCHMARK.md)).
+**Layered caching.** Rules reuse scanners for each anchor combination. Static patterns can share a compiled Joni regex even when the surrounding rule uses different delimiters. See [benchmark results](docs/BENCHMARK.md).
 
 **Graceful degradation.** The sentinel pattern mechanism is well-designed: unsupported regex patterns silently become no-ops, indices stay stable, and the count is tracked for testing. Only 1 out of ~4500 patterns across 4 grammars degrades.
 
@@ -213,8 +236,6 @@ vscode-textmate is single-threaded (JavaScript), so synchronization and immutabl
 ### What I would change in a v2
 
 **Tighten the public API surface.** The `grammar.rule` package leaks ~10 types that should be `internal`: `Rule` hierarchy, `RuleId`, `CompiledRule`, `IRuleRegistry`, `IRuleRegistryOnigLib`. These are visible because `Grammar` directly implements `IRuleFactoryHelper` + `IRuleRegistryOnigLib`. A v2 should delegate to an internal helper object instead of implementing these interfaces on `Grammar` itself. Similarly, `StateStackImpl` should be `internal` — consumers only need the `StateStack` interface.
-
-**Add a null guard to `GrammarReader`.** `Gson.fromJson()` returns `null` for empty input even with a non-null Kotlin return type. `ThemeReader` guards against this; `GrammarReader` does not. A one-line `?: throw` would prevent deferred NPEs.
 
 **Reduce per-token allocations in `getScopeNames()`.** Every call to `ScopeStack.getSegments()` allocates a list and reverses it. Since `ScopeStack` is immutable, the result could be cached as a lazy field. At ~5 tokens per line and ~100k lines/sec, this adds up.
 

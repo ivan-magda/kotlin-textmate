@@ -1,5 +1,6 @@
 package dev.textmate.grammar.rule
 
+import dev.textmate.regex.GrammarPatterns
 import dev.textmate.regex.IOnigLib
 
 internal class RegExpSourceList(
@@ -132,17 +133,16 @@ internal class RegExpSourceList(
             anchorCacheA1G1 = null
         }
 
-        private fun cacheablePatterns(): List<Boolean> = items.map { !it.isDynamic }
+        private val dynamic = BooleanArray(items.size) { items[it].isDynamic }
 
         private fun buildCompiledRule(onigLib: IOnigLib): CompiledRule =
-            CompiledRule(onigLib, items.map { it.source }, items.map { it.ruleId }, cacheablePatterns())
+            CompiledRule(onigLib, GrammarPatterns(items.map { it.source }, dynamic), items.map { it.ruleId })
 
         private fun resolveAnchors(onigLib: IOnigLib, allowA: Boolean, allowG: Boolean): CompiledRule =
             CompiledRule(
                 onigLib,
-                items.map { it.resolveAnchors(allowA, allowG) },
-                items.map { it.ruleId },
-                cacheablePatterns()
+                GrammarPatterns(items.map { it.resolveAnchors(allowA, allowG) }, dynamic),
+                items.map { it.ruleId }
             )
 
         private fun getAnchorCache(allowA: Boolean, allowG: Boolean): CompiledRule? = when {

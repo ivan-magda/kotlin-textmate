@@ -39,8 +39,9 @@ class JoniOnigScannerCacheTest {
 
     @Test
     fun `shares cached match between scanners with the same pattern`() {
-        val scannerA = lib.createOnigScanner(listOf("target"))
-        val scannerB = lib.createOnigScanner(listOf("other", "target"))
+        val scannerA = lib.createOnigScanner(GrammarPatterns(listOf("target"), booleanArrayOf(false)))
+        val scannerB = lib.createOnigScanner(GrammarPatterns(listOf("other", "target"), booleanArrayOf(false, false)))
+        assertEquals(2, lib.cachedPatternCount)
         val string = lib.createOnigString("a target")
 
         val first = scannerA.findNextMatchSync(string, 0)
