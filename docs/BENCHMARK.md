@@ -103,10 +103,10 @@ java -cp "$CP" org.openjdk.jmh.Main OnigBenchmark -p scenario=mixed -prof gc -f 
 ## Running Benchmarks
 
 ```bash
-# Full tracked run (~8-10 min, TokenizerBenchmark)
+# Full tracked run (~2 min in CI, 4 TokenizerBenchmark cases)
 ./gradlew :benchmark:benchmark
 
-# Quick sanity check (~1 min, includes OnigBenchmark)
+# Smoke run (~3 min in CI, 4 TokenizerBenchmark and 18 OnigBenchmark cases)
 ./gradlew :benchmark:smokeBenchmark
 
 # Allocation profiling (manual JAR)

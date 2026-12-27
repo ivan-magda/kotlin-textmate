@@ -68,7 +68,7 @@ jobs:
           for row in results:
               metric = row["primaryMetric"]
               params = ", ".join(f"{key}={value}" for key, value in sorted(row["params"].items()))
-              print(f'| {row["benchmark"]} | {params} | {metric["score"]:.2f} {metric["scoreUnit"]} |')
+              print(f'| {row["benchmark"]} | {params} | {metric["score"]:.4g} {metric["scoreUnit"]} |')
           PY
 
       # ── Main: full benchmark (tracked + regression check) ──────────────
