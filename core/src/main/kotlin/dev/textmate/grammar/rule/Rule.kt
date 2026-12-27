@@ -234,7 +234,7 @@ public class BeginEndRule internal constructor(
                 for (patternId in patterns) {
                     grammar.getRule(patternId)?.collectPatterns(grammar, list)
                 }
-                val endPattern = if (_end.hasBackReferences) _end.clone() else _end
+                val endPattern = if (_end.hasBackReferences) _end.clone(isDynamic = true) else _end
                 if (applyEndPatternLast) list.push(endPattern) else list.unshift(endPattern)
                 _cachedCompiledPatterns = list
                 list
@@ -334,7 +334,7 @@ public class BeginWhileRule internal constructor(
                 doubleChecked
             } else {
                 val list = RegExpSourceList(isDynamic = _while.hasBackReferences)
-                list.push(if (_while.hasBackReferences) _while.clone() else _while)
+                list.push(if (_while.hasBackReferences) _while.clone(isDynamic = true) else _while)
                 _cachedCompiledWhilePatterns = list
                 list
             }

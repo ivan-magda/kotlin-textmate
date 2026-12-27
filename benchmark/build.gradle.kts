@@ -27,6 +27,7 @@ benchmark {
             mode = "avgt"
             outputTimeUnit = "ms"
             param("grammar", "kotlin", "json", "markdown", "javascript")
+            include("TokenizerBenchmark")
         }
         register("smoke") {
             warmups = 2

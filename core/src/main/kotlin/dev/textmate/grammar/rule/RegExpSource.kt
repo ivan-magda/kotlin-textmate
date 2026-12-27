@@ -4,7 +4,11 @@ import dev.textmate.regex.CaptureIndex
 
 private val BACK_REFERENCE_REGEX = Regex("""\\(\d+)""")
 
-internal class RegExpSource(regExpSource: String, val ruleId: RuleId) {
+internal class RegExpSource(
+    regExpSource: String,
+    val ruleId: RuleId,
+    val isDynamic: Boolean = false
+) {
 
     var source: String
         private set
@@ -58,8 +62,8 @@ internal class RegExpSource(regExpSource: String, val ruleId: RuleId) {
         this.hasBackReferences = BACK_REFERENCE_REGEX.containsMatchIn(this.source)
     }
 
-    fun clone(): RegExpSource {
-        return RegExpSource(this.source, this.ruleId)
+    fun clone(isDynamic: Boolean = this.isDynamic): RegExpSource {
+        return RegExpSource(this.source, this.ruleId, isDynamic)
     }
 
     fun setSource(newSource: String) {

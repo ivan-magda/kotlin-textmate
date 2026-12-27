@@ -20,6 +20,7 @@ import dev.textmate.grammar.tokenize.deadlineFor
 import dev.textmate.grammar.tokenize.tokenizeString
 import dev.textmate.grammar.tokenize.validateTimeLimit
 import dev.textmate.regex.IOnigLib
+import dev.textmate.regex.JoniOnigLib
 import dev.textmate.regex.OnigScanner
 import dev.textmate.regex.OnigString
 import dev.textmate.registry.PendingLoad
@@ -171,6 +172,14 @@ public class Grammar @JvmOverloads constructor(
 
     override fun createOnigScanner(patterns: List<String>): OnigScanner {
         return onigLib.createOnigScanner(patterns)
+    }
+
+    internal fun createOnigScanner(patterns: List<String>, cacheablePatterns: List<Boolean>): OnigScanner {
+        return if (onigLib is JoniOnigLib) {
+            onigLib.createOnigScanner(patterns, cacheablePatterns)
+        } else {
+            onigLib.createOnigScanner(patterns)
+        }
     }
 
     override fun createOnigString(str: String): OnigString {
