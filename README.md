@@ -40,10 +40,10 @@ repositories {
 
 dependencies {
     // Android + Jetpack Compose (pulls in `core` transitively)
-    implementation("io.github.ivan-magda:kotlin-textmate-compose:0.4.1")
+    implementation("io.github.ivan-magda:kotlin-textmate-compose:0.5.0")
 
     // Tokenizer only, for JVM or Android without Compose
-    implementation("io.github.ivan-magda:kotlin-textmate-core:0.4.1")
+    implementation("io.github.ivan-magda:kotlin-textmate-core:0.5.0")
 }
 ```
 
