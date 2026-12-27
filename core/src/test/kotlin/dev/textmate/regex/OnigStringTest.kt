@@ -1,6 +1,7 @@
 package dev.textmate.regex
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
 class OnigStringTest {
@@ -88,5 +89,14 @@ class OnigStringTest {
         assertEquals(0, string.byteToCharOffset(0))
         assertEquals(0, string.charToByteOffset(-1))
         assertEquals(0, string.byteToCharOffset(-1))
+    }
+
+    @Test
+    fun `ids are stable and unique per instance`() {
+        val first = OnigString("same")
+        val second = OnigString("same")
+
+        assertEquals(first.id, first.id)
+        assertNotEquals(first.id, second.id)
     }
 }

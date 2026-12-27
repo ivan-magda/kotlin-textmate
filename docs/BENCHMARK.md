@@ -86,7 +86,7 @@ Sources: vscode-textmate numbers from its own benchmarks, syntect from `syncat` 
 
 ## Regex Engine Microbenchmarks
 
-`OnigBenchmark` isolates `OnigString` UTF-8 offset conversion and `OnigScanner` overhead on ASCII and mixed multi-byte text (accented characters, CJK, and emoji).
+`OnigBenchmark` isolates `OnigString` UTF-8 offset conversion and `OnigScanner` overhead on ASCII, mixed multi-byte text (accented characters, CJK, and emoji), and a long mixed line.
 
 ```bash
 # Build the benchmark JARs
@@ -94,7 +94,7 @@ Sources: vscode-textmate numbers from its own benchmarks, syntect from `syncat` 
 CP="benchmark/build/benchmarks/main/jars/benchmark-main-jmh-JMH.jar:benchmark/build/libs/benchmark.jar:core/build/libs/core.jar"
 
 # Run the Onig microbenchmarks
-java -cp "$CP" org.openjdk.jmh.Main OnigBenchmark -p scenario=ascii,mixed
+java -cp "$CP" org.openjdk.jmh.Main OnigBenchmark -p scenario=ascii,mixed,long
 
 # Allocation profile for the Onig microbenchmarks
 java -cp "$CP" org.openjdk.jmh.Main OnigBenchmark -p scenario=mixed -prof gc -f 3 -wi 5 -i 5

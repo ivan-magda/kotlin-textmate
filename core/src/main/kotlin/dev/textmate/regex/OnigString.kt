@@ -1,6 +1,12 @@
 package dev.textmate.regex
 
+import java.util.concurrent.atomic.AtomicLong
+
+private val nextOnigStringId = AtomicLong()
+
 public class OnigString(public val content: String) {
+
+    internal val id: Long = nextOnigStringId.getAndIncrement()
 
     public val length: Int
         get() = content.length

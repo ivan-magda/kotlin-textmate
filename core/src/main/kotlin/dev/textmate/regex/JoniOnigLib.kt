@@ -39,6 +39,12 @@ internal class JoniOnigScanner(
 ) : OnigScanner {
 
     private val regexes: List<Regex> = patterns.map { compilePattern(it) }
+    private val hasGAnchor: BooleanArray = BooleanArray(patterns.size) { patterns[it].contains("\\G") }
+    private val caches: ThreadLocal<Array<PatternSearchCache>> =
+        object : ThreadLocal<Array<PatternSearchCache>>() {
+            override fun initialValue(): Array<PatternSearchCache> =
+                Array(regexes.size) { PatternSearchCache() }
+        }
 
     override fun findNextMatchSync(string: OnigString, startPosition: Int): MatchResult? =
         findNextMatchSync(string, startPosition, null)
@@ -46,37 +52,88 @@ internal class JoniOnigScanner(
     fun findNextMatchSync(string: OnigString, startPosition: Int, endNanos: Long?): MatchResult? {
         val bytes = string.utf8Bytes
         val byteStart = string.charToByteOffset(startPosition)
-        val byteLength = bytes.size
+        val threadCaches = caches.get()
 
-        var bestResult: MatchResult? = null
+        var bestPatternIndex = -1
+        var bestRegion: Region? = null
         var bestStartByte = Int.MAX_VALUE
-
-        for ((patternIndex, regex) in regexes.withIndex()) {
-            val matcher = regex.matcher(bytes)
-            val status = if (endNanos == null) {
-                matcher.search(byteStart, byteLength, Option.DEFAULT)
+        var patternIndex = 0
+        while (patternIndex < regexes.size && bestStartByte != byteStart) {
+            val cache = if (!hasGAnchor[patternIndex]) {
+                threadCaches[patternIndex]
             } else {
-                matcher.searchUntil(byteStart, byteLength, endNanos)
+                null
             }
-
-            if (status != Matcher.FAILED) {
-                val region = matcher.eagerRegion
+            val region = findPatternRegion(patternIndex, cache, string, byteStart, endNanos)
+            if (region != null) {
                 val matchStartByte = region.getBeg(0)
-
                 if (matchStartByte < bestStartByte) {
                     bestStartByte = matchStartByte
-                    bestResult = buildMatchResult(patternIndex, region, string)
-                }
-
-                if (matchStartByte == byteStart) {
-                    break
+                    bestPatternIndex = patternIndex
+                    bestRegion = region
                 }
             }
+            patternIndex++
         }
 
         // Joni can finish a scan of many short attempts without polling its timeout.
         if (endNanos != null) checkBudget(endNanos)
-        return bestResult
+        return bestRegion?.let { buildMatchResult(bestPatternIndex, it, string) }
+    }
+
+    private fun findPatternRegion(
+        patternIndex: Int,
+        cache: PatternSearchCache?,
+        string: OnigString,
+        byteStart: Int,
+        endNanos: Long?
+    ): Region? {
+        val stringId = string.id
+        return if (cache != null && cache.canReuse(stringId, byteStart)) {
+            if (cache.matched) checkNotNull(cache.region) else null
+        } else {
+            val bytes = string.utf8Bytes
+            val matcher = regexes[patternIndex].matcher(bytes)
+            val status = if (endNanos == null) {
+                matcher.search(byteStart, bytes.size, Option.DEFAULT)
+            } else {
+                matcher.searchUntil(byteStart, bytes.size, endNanos)
+            }
+            if (status == Matcher.FAILED) {
+                cache?.recordMiss(stringId, byteStart)
+                null
+            } else {
+                matcher.eagerRegion.also { region -> cache?.recordMatch(stringId, byteStart, region) }
+            }
+        }
+    }
+
+    private class PatternSearchCache {
+        private var stringId: Long = Long.MIN_VALUE
+        private var lastSearchPosition: Int = 0
+        var matched: Boolean = false
+            private set
+        var region: Region? = null
+            private set
+
+        fun canReuse(stringId: Long, startByte: Int): Boolean {
+            if (this.stringId != stringId || lastSearchPosition > startByte) return false
+            return !matched || (region?.getBeg(0) ?: -1) >= startByte
+        }
+
+        fun recordMatch(stringId: Long, position: Int, region: Region) {
+            this.stringId = stringId
+            lastSearchPosition = position
+            matched = true
+            this.region = region
+        }
+
+        fun recordMiss(stringId: Long, position: Int) {
+            this.stringId = stringId
+            lastSearchPosition = position
+            matched = false
+            region = null
+        }
     }
 
     private fun Matcher.searchUntil(start: Int, end: Int, endNanos: Long): Int {
@@ -105,15 +162,16 @@ internal class JoniOnigScanner(
         region: Region,
         string: OnigString
     ): MatchResult {
-        val captureIndices = (0 until region.numRegs).map { i ->
+        val captureIndices = ArrayList<CaptureIndex>(region.numRegs)
+        for (i in 0 until region.numRegs) {
             val begByte = region.getBeg(i)
             val endByte = region.getEnd(i)
             if (begByte < 0) {
-                CaptureIndex(start = 0, end = 0, length = 0)
+                captureIndices.add(CaptureIndex(start = 0, end = 0, length = 0))
             } else {
                 val startChar = string.byteToCharOffset(begByte)
                 val endChar = string.byteToCharOffset(endByte)
-                CaptureIndex(start = startChar, end = endChar, length = endChar - startChar)
+                captureIndices.add(CaptureIndex(start = startChar, end = endChar, length = endChar - startChar))
             }
         }
         return MatchResult(index = patternIndex, captureIndices = captureIndices)

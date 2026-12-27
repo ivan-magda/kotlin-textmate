@@ -19,7 +19,7 @@ import java.util.concurrent.TimeUnit
 @OutputTimeUnit(TimeUnit.NANOSECONDS)
 open class OnigBenchmark {
 
-    @Param("ascii", "mixed")
+    @Param("ascii", "mixed", "long")
     lateinit var scenario: String
 
     private val lib = JoniOnigLib()
@@ -33,6 +33,7 @@ open class OnigBenchmark {
     fun setUp() {
         text = when (scenario) {
             "ascii" -> "val x = 42; // benchmark line\n".repeat(20)
+            "long" -> "val café = 42; // 日本語 😀 x = \"text\"\n".repeat(30)
             else -> "val café = 42; // 日本語 😀 x = \"text\"\n".repeat(10)
         }
         onigString = lib.createOnigString(text)
