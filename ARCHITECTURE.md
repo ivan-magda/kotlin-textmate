@@ -43,6 +43,7 @@ KotlinTextMate/
 │       │   └── tokenize/   Tokenizer + state
 │       ├── theme/          Theme engine
 │       └── registry/       Grammar registry (Registry, GrammarSource)
+├── core-android-test/  Android 6 (API 23) smoke test for core
 ├── compose-ui/     Android library (Compose)
 │   └── dev.textmate.compose
 ├── benchmark/      JMH benchmarks
@@ -53,6 +54,10 @@ KotlinTextMate/
 [Build-logic](build-logic/README.md) contains the common settings for JVM, Android/Compose, Detekt, publication, and archives.
 The build script for each module contains the settings for that module.
 JVM and Android compilation use the JDK toolchain from the version catalog.
+
+The core build generates `TextMateGrammar.VERSION` from `VERSION_NAME`. Define providers inside
+the [generateVersionSource registration](core/build.gradle.kts) so the task action avoids a
+script reference and stays compatible with the configuration cache.
 
 ### Core package layout (`dev.textmate.*`)
 
@@ -140,6 +145,8 @@ interrupt flag and throws `CancellationException`.
 
 In TextMate grammars, captures are `Map<String, Rule>` — the values have the same structure as rules (can have `name`, `patterns`, etc.). Rather than creating a redundant `RawCapture` data class, we reuse `RawRule` directly for captures. `RuleFactory.compileCaptures()` parses the string keys as capture group indices.
 
+Gson maps the JSON key `while` to `RawRule.whilePattern` with `@SerializedName("while")`.
+
 ### `applyEndPatternLast` as `Int?` with `BooleanOrIntAdapter`
 
 Production VS Code grammars use `1`/`0`. First-mate test fixture grammars use `true`/`false`. JavaScript is lenient about truthiness; Kotlin/Gson is not. A `@JsonAdapter(BooleanOrIntAdapter::class)` on the field coerces both to `Int?`, then `RuleFactory` converts to `Boolean` at the compilation boundary.
@@ -153,6 +160,10 @@ This departs from vscode-textmate, which stores the ID on the rule object itself
 ### Anchor caching in RegExpSource
 
 Patterns containing `\A` (start-of-string) or `\G` (previous match position) need 4 regex variants (each anchor allowed or disallowed). `RegExpSource` precomputes all 4 string variants at construction time and stores them in an `AnchorCache`. `RegExpSourceList` maintains 5 compiled scanner cache slots (1 no-anchor + 4 anchor combinations). This avoids regex recompilation during the hot tokenization loop.
+
+In [RegExpSource](core/src/main/kotlin/dev/textmate/grammar/rule/RegExpSource.kt), keep the
+property setter private so its JVM signature does not clash with the explicit `setSource` method.
+This preserves the update logic without exposing a mutable field through `@JvmField`.
 
 ### Line boundaries
 

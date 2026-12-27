@@ -73,7 +73,10 @@ public class Registry @JvmOverloads constructor(
                 return pending.run(load) { value ->
                     synchronized(stateLock) {
                         // Only the active load may publish. addGrammar invalidates the pending entry.
-                        if (loads.remove(scopeName, pending) && value != null) cache[scopeName] = value
+                        if (loads[scopeName] === pending) {
+                            loads.remove(scopeName)
+                            if (value != null) cache[scopeName] = value
+                        }
                     }
                 }
             }

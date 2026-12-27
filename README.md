@@ -29,7 +29,9 @@ KotlinTextMate ports vscode-textmate to Kotlin with Compose integration and publ
 
 ## Install
 
-Artifacts are published to Maven Central.
+Both artifacts are on Maven Central. Compose requires Android 7.0 (API 24).
+For Android 6.0 (API 23), use core on its own. CI tests it without core library desugaring.
+If your app also depends on Gson, check the resolved version. [Gson 2.15 and newer require API 24](https://github.com/google/gson/blob/gson-parent-2.15.0/README.md#minimum-android-api-level).
 
 ```kotlin
 repositories {
@@ -38,10 +40,10 @@ repositories {
 
 dependencies {
     // Android + Jetpack Compose (pulls in `core` transitively)
-    implementation("io.github.ivan-magda:kotlin-textmate-compose:0.4.0")
+    implementation("io.github.ivan-magda:kotlin-textmate-compose:0.4.1")
 
-    // Or, for JVM-only consumers, depend on the tokenizer alone:
-    implementation("io.github.ivan-magda:kotlin-textmate-core:0.4.0")
+    // Tokenizer only, for JVM or Android without Compose
+    implementation("io.github.ivan-magda:kotlin-textmate-core:0.4.1")
 }
 ```
 
@@ -185,9 +187,12 @@ static void highlight(Grammar grammar, Theme theme) {
 | Module         | Description                                                           |
 | -------------- | --------------------------------------------------------------------- |
 | **core**       | Grammar parsing, rule compilation, tokenizer, theme engine (pure JVM) |
+| **core-android-test** | Android 6 smoke test for grammar loading, tokenization and themes |
 | **compose-ui** | `CodeBlock` composable, `CodeHighlighter`, `AnnotatedString` bridge   |
 | **sample-app** | Android demo app — 3 languages, 2 themes, soft wrap toggle            |
 | **benchmark**  | JMH performance benchmarks via kotlinx-benchmark                      |
+
+For setup, tests and pull requests, see [Contributing](CONTRIBUTING.md).
 
 ## Benchmarks
 

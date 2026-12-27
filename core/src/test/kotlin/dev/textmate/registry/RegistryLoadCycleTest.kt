@@ -66,6 +66,33 @@ class RegistryLoadCycleTest {
     }
 
     @Test
+    fun `interrupting a waiting load does not cancel the owner`() {
+        val entered = CountDownLatch(1)
+        val resume = CountDownLatch(1)
+        val source = GrammarSource {
+            entered.countDown()
+            check(resume.await(5, TimeUnit.SECONDS))
+            embedded
+        }
+        val registry = Registry(source)
+        registry.addGrammar(host)
+
+        val owner = FutureTask { registry.loadGrammar(embedded.scopeName) }
+        thread(isDaemon = true) { owner.run() }
+        assertTrue(entered.await(5, TimeUnit.SECONDS))
+
+        val waiter = FutureTask { registry.loadGrammar(embedded.scopeName) }
+        val waiterThread = thread(isDaemon = true) { waiter.run() }
+        awaitBlocked(waiterThread)
+        waiterThread.interrupt()
+        val failure = assertThrows(ExecutionException::class.java) { waiter.get(3, TimeUnit.SECONDS) }
+        assertTrue(failure.cause is CancellationException)
+
+        resume.countDown()
+        assertTrue(owner.get(3, TimeUnit.SECONDS) != null)
+    }
+
+    @Test
     fun `interrupting preparation does not cancel another caller waiting on it`() {
         val entered = CountDownLatch(1)
         val resume = CountDownLatch(1)
