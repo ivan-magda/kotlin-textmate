@@ -60,7 +60,7 @@ PoC target (<100 ms per 1000 lines) met for all grammars.
 
 - **JSON is extremely fast** — tiny grammar (16 rules), repetitive structure.
 - **Markdown** has the most lines (15.7k) but good per-line throughput (~0.01 ms/line) despite 169 rules + 72 while-rules.
-- **JavaScript is the outlier** — largest grammar (233 rules, 310 includes) and dense source (jQuery). Unresolved `source.js.regexp` includes ([#16](https://github.com/ivan-magda/kotlin-textmate/issues/16)) cause regex literal patterns to fall through, adding wasted matching attempts.
+- **JavaScript** took 97.1 ms per 1,000 lines of jQuery, the slowest of the four runs. Each grammar uses a different input, so these timings alone cannot isolate the cause.
 
 ## Single-Line Tokenization
 

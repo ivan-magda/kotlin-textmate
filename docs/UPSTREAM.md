@@ -41,3 +41,23 @@ npm run check
 
 For an intentional update, run `npm run generate` in that directory, inspect the diff and
 rerun both checks. Investigate mismatches before changing the expected output.
+
+## Fixture coverage
+
+The [generator](../tools/generate-golden/generate.mjs) loads upstream packages with
+`createRequire(import.meta.url)`. Its loader returns no external grammars. Check which fixture a test
+uses before diagnosing missing scopes. The [First Mate JavaScript fixture](../core/src/test/resources/conformance/first-mate/fixtures/javascript.json)
+includes `source.js.regexp` from a separate grammar. The [snapshot grammar](../shared-assets/grammars/JavaScript.tmLanguage.json)
+does not use that external include.
+
+- [GrammarTest](../core/src/test/kotlin/dev/textmate/grammar/GrammarTest.kt) exercises
+  `BeginWhileRule` with Markdown raw blocks indented by four spaces and exits on unindented text.
+- [SentinelPatternTest](../core/src/test/kotlin/dev/textmate/conformance/SentinelPatternTest.kt)
+  uses representative lines to reach nested patterns because compilation is lazy. Counts cover
+  only the paths exercised. An empty line alone can miss unsupported patterns.
+- [FirstMateConformanceTest](../core/src/test/kotlin/dev/textmate/conformance/FirstMateConformanceTest.kt)
+  uses the fixture's grammar list as a resolution pool. When a case is skipped, check how
+  `canRun()` resolves the target by `grammarPath` or `grammarScopeName`.
+
+If you use a local `vscode-textmate/` checkout, verify its remote and revision against the
+[baseline](#upstream-baseline). The snapshot checks use the locked npm packages.
