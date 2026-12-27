@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798360237186,
+  "lastUpdate": 1798364229923,
   "repoUrl": "https://github.com/ivan-magda/kotlin-textmate",
   "entries": {
     "KotlinTextMate Benchmark": [
@@ -2254,6 +2254,54 @@ window.BENCHMARK_DATA = {
           {
             "name": "dev.textmate.benchmark.TokenizerBenchmark.tokenizeFile ( {\"grammar\":\"javascript\"} )",
             "value": 1182.9126927999998,
+            "unit": "ms/op",
+            "extra": "iterations: 5\nforks: 1\nthreads: 1"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "whiredplanck@outlook.com",
+            "name": "Panda527",
+            "username": "WhiredPlanck"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "4ee4714d3bc0058ec9f6904c637570efbd8d8176",
+          "message": "Optimize Onig regex offsets, scanner allocations, and pattern caches (#71)\n\nCache UTF-8 and UTF-16 offset conversions, reuse compiled static patterns and defer capture allocation until a match wins. Add scanner microbenchmarks and keep the tracked comparison focused on tokenization.",
+          "timestamp": "2026-12-27T18:32:17+09:00",
+          "tree_id": "739ce59f296541b69184e10e3a609633c7ad8f6a",
+          "url": "https://github.com/ivan-magda/kotlin-textmate/commit/4ee4714d3bc0058ec9f6904c637570efbd8d8176"
+        },
+        "date": 1798364229402,
+        "tool": "jmh",
+        "benches": [
+          {
+            "name": "dev.textmate.benchmark.TokenizerBenchmark.tokenizeFile ( {\"grammar\":\"kotlin\"} )",
+            "value": 14.281066143850051,
+            "unit": "ms/op",
+            "extra": "iterations: 5\nforks: 1\nthreads: 1"
+          },
+          {
+            "name": "dev.textmate.benchmark.TokenizerBenchmark.tokenizeFile ( {\"grammar\":\"json\"} )",
+            "value": 10.658111463570956,
+            "unit": "ms/op",
+            "extra": "iterations: 5\nforks: 1\nthreads: 1"
+          },
+          {
+            "name": "dev.textmate.benchmark.TokenizerBenchmark.tokenizeFile ( {\"grammar\":\"markdown\"} )",
+            "value": 409.54100192,
+            "unit": "ms/op",
+            "extra": "iterations: 5\nforks: 1\nthreads: 1"
+          },
+          {
+            "name": "dev.textmate.benchmark.TokenizerBenchmark.tokenizeFile ( {\"grammar\":\"javascript\"} )",
+            "value": 525.5363255,
             "unit": "ms/op",
             "extra": "iterations: 5\nforks: 1\nthreads: 1"
           }
