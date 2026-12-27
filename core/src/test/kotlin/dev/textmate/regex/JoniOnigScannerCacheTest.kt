@@ -89,6 +89,17 @@ class JoniOnigScannerCacheTest {
     }
 
     @Test
+    fun `does not reuse cached match for K anchor`() {
+        val scanner = lib.createOnigScanner(listOf("a\\Kb"))
+        val string = lib.createOnigString("ab")
+
+        val first = scanner.findNextMatchSync(string, 0)
+        assertNotNull(first)
+        assertEquals(1, first!!.captureIndices[0].start)
+        assertNull(scanner.findNextMatchSync(string, 1))
+    }
+
+    @Test
     fun `shares scanner across threads without leaking cache state`() {
         val scanner = lib.createOnigScanner(listOf("target"))
         val string = lib.createOnigString("a target")

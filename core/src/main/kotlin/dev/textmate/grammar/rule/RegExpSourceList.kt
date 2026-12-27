@@ -132,11 +132,18 @@ internal class RegExpSourceList(
             anchorCacheA1G1 = null
         }
 
+        private fun cacheablePatterns(): List<Boolean> = items.map { !it.isDynamic }
+
         private fun buildCompiledRule(onigLib: IOnigLib): CompiledRule =
-            CompiledRule(onigLib, items.map { it.source }, items.map { it.ruleId })
+            CompiledRule(onigLib, items.map { it.source }, items.map { it.ruleId }, cacheablePatterns())
 
         private fun resolveAnchors(onigLib: IOnigLib, allowA: Boolean, allowG: Boolean): CompiledRule =
-            CompiledRule(onigLib, items.map { it.resolveAnchors(allowA, allowG) }, items.map { it.ruleId })
+            CompiledRule(
+                onigLib,
+                items.map { it.resolveAnchors(allowA, allowG) },
+                items.map { it.ruleId },
+                cacheablePatterns()
+            )
 
         private fun getAnchorCache(allowA: Boolean, allowG: Boolean): CompiledRule? = when {
             allowA && allowG -> anchorCacheA1G1

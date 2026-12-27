@@ -25,8 +25,17 @@ public class JoniOnigLib : IOnigLib {
     /** Number of unique regex patterns that fell back to the never-matching sentinel. */
     internal val sentinelPatternCount: Int get() = _sentinelPatterns.size
 
-    override fun createOnigScanner(patterns: List<String>): OnigScanner {
-        val definitions = patterns.map { patternFor(it) }
+    internal val cachedPatternCount: Int get() = patternDefinitions.size
+
+    internal val currentThreadCacheSlotCount: Int get() = patternCaches.slotCountForCurrentThread()
+
+    override fun createOnigScanner(patterns: List<String>): OnigScanner =
+        createOnigScanner(patterns, List(patterns.size) { true })
+
+    internal fun createOnigScanner(patterns: List<String>, cacheablePatterns: List<Boolean>): OnigScanner {
+        val definitions = patterns.mapIndexed { index, pattern ->
+            patternFor(pattern, cacheablePatterns[index])
+        }
         return JoniOnigScanner(definitions, patternCaches)
     }
 
@@ -34,8 +43,15 @@ public class JoniOnigLib : IOnigLib {
         return OnigString(str)
     }
 
-    private fun patternFor(pattern: String): PatternDefinition {
-        patternDefinitions[pattern]?.let { return it }
+    private fun patternFor(pattern: String, cacheable: Boolean): PatternDefinition {
+        if (!cacheable) return compilePattern(pattern, cacheable = false, id = -1)
+        return patternDefinitions[pattern] ?: run {
+            val definition = compilePattern(pattern, cacheable = true, id = nextPatternId.getAndIncrement())
+            patternDefinitions.putIfAbsent(pattern, definition) ?: definition
+        }
+    }
+
+    private fun compilePattern(pattern: String, cacheable: Boolean, id: Int): PatternDefinition {
         val patternBytes = pattern.toByteArray(Charsets.UTF_8)
         val regex = try {
             Regex(
@@ -48,15 +64,14 @@ public class JoniOnigLib : IOnigLib {
                 WarnCallback.NONE
             )
         } catch (_: JOniException) {
-            _sentinelPatterns.add(pattern)
+            if (cacheable) _sentinelPatterns.add(pattern)
             NEVER_MATCH_REGEX
         }
-        val definition = PatternDefinition(
-            id = nextPatternId.getAndIncrement(),
+        return PatternDefinition(
+            id = id,
             regex = regex,
-            hasGAnchor = pattern.contains("\\G")
+            useSearchCache = cacheable && !pattern.contains("\\G") && !pattern.contains("\\K")
         )
-        return patternDefinitions.putIfAbsent(pattern, definition) ?: definition
     }
 
     private companion object {
@@ -73,7 +88,7 @@ internal class SearchTimeoutException(cause: Throwable? = null) : RuntimeExcepti
 internal class PatternDefinition(
     val id: Int,
     val regex: Regex,
-    val hasGAnchor: Boolean
+    val useSearchCache: Boolean
 )
 
 internal class PatternCacheStore {
@@ -91,6 +106,8 @@ internal class PatternCacheStore {
         if (existing != null) return existing
         return PatternSearchCache().also { caches[id] = it }
     }
+
+    fun slotCountForCurrentThread(): Int = threadCaches.get()?.size ?: 0
 }
 
 internal class JoniOnigScanner(
@@ -111,7 +128,11 @@ internal class JoniOnigScanner(
         var patternIndex = 0
         while (patternIndex < patterns.size && bestStartByte != byteStart) {
             val pattern = patterns[patternIndex]
-            val cache = cacheStore.cacheFor(threadCaches, pattern.id)
+            val cache = if (pattern.useSearchCache) {
+                cacheStore.cacheFor(threadCaches, pattern.id)
+            } else {
+                null
+            }
             val region = findPatternRegion(pattern, cache, string, byteStart, endNanos)
             if (region != null) {
                 val matchStartByte = region.getBeg(0)
@@ -131,15 +152,14 @@ internal class JoniOnigScanner(
 
     private fun findPatternRegion(
         pattern: PatternDefinition,
-        cache: PatternSearchCache,
+        cache: PatternSearchCache?,
         string: OnigString,
         byteStart: Int,
         endNanos: Long?
     ): Region? {
         val stringId = string.id
         val bytes = string.utf8Bytes
-        val useSearchCache = !pattern.hasGAnchor
-        return if (useSearchCache && cache.canReuse(stringId, byteStart)) {
+        return if (cache != null && cache.canReuse(stringId, byteStart)) {
             if (cache.matched) checkNotNull(cache.region) else null
         } else {
             val matcher = pattern.regex.matcher(bytes)
@@ -149,11 +169,11 @@ internal class JoniOnigScanner(
                 matcher.searchUntil(byteStart, bytes.size, endNanos)
             }
             if (status == Matcher.FAILED) {
-                if (useSearchCache) cache.recordMiss(stringId, byteStart)
+                if (cache != null) cache.recordMiss(stringId, byteStart)
                 null
             } else {
                 val region = matcher.eagerRegion
-                if (useSearchCache) cache.recordMatch(stringId, byteStart, region)
+                if (cache != null) cache.recordMatch(stringId, byteStart, region)
                 region
             }
         }
