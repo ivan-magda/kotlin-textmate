@@ -44,3 +44,11 @@ docs/plans/
 
 # ralphex progress logs
 .ralphex/progress/
+
+# Private agent settings
+/.claude/settings.local.json
+/CLAUDE.local.md
+/.agents/memory/migration.md
+
+# Internal architecture reviews
+/docs/architecture-review-*.md

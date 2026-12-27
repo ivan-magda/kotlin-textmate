@@ -190,6 +190,8 @@ static void highlight(Grammar grammar, Theme theme) {
 | **sample-app** | Android demo app — 3 languages, 2 themes, soft wrap toggle            |
 | **benchmark**  | JMH performance benchmarks via kotlinx-benchmark                      |
 
+For setup, tests and pull requests, see [Contributing](CONTRIBUTING.md).
+
 ## Benchmarks
 
 | Grammar    | Lines/sec | ms per 1k lines |
