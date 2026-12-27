@@ -23,7 +23,7 @@ detekt = "1.23.8"
 
 # Publishing
 mavenPublish = "0.35.0"
-dokka = "2.3.0"
+dokka = "2.3.1"
 
 # API surface validation
 binaryCompatibilityValidator = "0.18.2"

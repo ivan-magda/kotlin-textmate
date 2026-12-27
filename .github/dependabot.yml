@@ -31,6 +31,15 @@ updates:
       androidx:
         patterns:
           - "androidx.*"
+      # These plugins can require a newer Kotlin or Android Gradle plugin.
+      maven-publish:
+        patterns:
+          - "com.vanniktech:gradle-maven-publish-plugin"
+          - "com.vanniktech.maven.publish"
+      kotlinx-benchmark:
+        patterns:
+          - "org.jetbrains.kotlinx:kotlinx-benchmark-runtime"
+          - "org.jetbrains.kotlinx.benchmark"
       minor-and-patch:
         patterns:
           - "*"
