@@ -63,11 +63,12 @@ jobs:
               raise SystemExit("No smoke benchmark results found")
 
           print("## Smoke benchmark\n")
-          print("| Grammar | Mean time |")
-          print("| --- | ---: |")
+          print("| Benchmark | Parameters | Mean time |")
+          print("| --- | --- | ---: |")
           for row in results:
               metric = row["primaryMetric"]
-              print(f'| {row["params"]["grammar"]} | {metric["score"]:.2f} {metric["scoreUnit"]} |')
+              params = ", ".join(f"{key}={value}" for key, value in sorted(row["params"].items()))
+              print(f'| {row["benchmark"]} | {params} | {metric["score"]:.2f} {metric["scoreUnit"]} |')
           PY
 
       # ── Main: full benchmark (tracked + regression check) ──────────────
