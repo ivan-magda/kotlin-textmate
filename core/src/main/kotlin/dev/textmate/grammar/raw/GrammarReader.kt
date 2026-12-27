@@ -3,6 +3,7 @@ package dev.textmate.grammar.raw
 import com.google.gson.Gson
 import com.google.gson.JsonIOException
 import com.google.gson.JsonSyntaxException
+import java.io.IOException
 import java.io.InputStream
 import java.io.InputStreamReader
 import java.io.Reader
@@ -77,6 +78,12 @@ public object GrammarReader {
      * @throws JsonSyntaxException if the parsed property list does not match the expected grammar structure
      * @throws JsonIOException if reading from the reader fails
      */
-    public fun readGrammarFromPlist(reader: Reader): RawGrammar =
-        PlistGrammarDecoder.decode(gson, reader.readText())
+    public fun readGrammarFromPlist(reader: Reader): RawGrammar {
+        val content = try {
+            reader.readText()
+        } catch (e: IOException) {
+            throw JsonIOException(e)
+        }
+        return PlistGrammarDecoder.decode(gson, content)
+    }
 }

@@ -1,12 +1,17 @@
 package dev.textmate.grammar.raw
 
+import com.google.gson.JsonIOException
 import dev.textmate.grammar.Grammar
 import dev.textmate.regex.JoniOnigLib
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
+import java.io.IOException
+import java.io.InputStream
+import java.io.Reader
 import java.io.StringReader
 
 class GrammarReaderPlistTest {
@@ -214,6 +219,33 @@ class GrammarReaderPlistTest {
         val grammar = ByteArrayInputStream(bytes).use { GrammarReader.readGrammarFromPlist(it) }
 
         assertEquals("source.test", grammar.scopeName)
+    }
+
+    @Test
+    fun `wraps reader IO failures in JsonIOException`() {
+        val failure = IOException("reader failed")
+        val reader = object : Reader() {
+            override fun read(cbuf: CharArray, off: Int, len: Int): Int = throw failure
+            override fun close() = Unit
+        }
+
+        val error = assertThrows(JsonIOException::class.java) {
+            GrammarReader.readGrammarFromPlist(reader)
+        }
+        assertSame(failure, error.cause)
+    }
+
+    @Test
+    fun `wraps input stream IO failures in JsonIOException`() {
+        val failure = IOException("stream failed")
+        val inputStream = object : InputStream() {
+            override fun read(): Int = throw failure
+        }
+
+        val error = assertThrows(JsonIOException::class.java) {
+            GrammarReader.readGrammarFromPlist(inputStream)
+        }
+        assertSame(failure, error.cause)
     }
 
     @Test
