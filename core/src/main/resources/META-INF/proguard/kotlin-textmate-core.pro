@@ -5,6 +5,7 @@
 # Grammar models (public API, populated by Gson)
 -keep class dev.textmate.grammar.raw.RawGrammar { *; }
 -keep class dev.textmate.grammar.raw.RawRule { *; }
+-keep class dev.textmate.grammar.raw.ScopeNameAdapter { *; }
 -keep class dev.textmate.grammar.raw.BooleanOrIntAdapter { *; }
 -keep class dev.textmate.grammar.raw.CapturesAdapterFactory { *; }
 

@@ -1,6 +1,7 @@
 package dev.textmate.grammar.raw
 
 import com.google.gson.Gson
+import com.google.gson.JsonSyntaxException
 import com.google.gson.TypeAdapter
 import com.google.gson.TypeAdapterFactory
 import com.google.gson.annotations.JsonAdapter
@@ -14,6 +15,7 @@ import com.google.gson.stream.JsonWriter
  * Top-level TextMate grammar, as loaded from a JSON or XML property list grammar file.
  */
 public data class RawGrammar(
+    @JsonAdapter(ScopeNameAdapter::class)
     public val scopeName: String,
     public val name: String? = null,
     public val patterns: List<RawRule>? = null,
@@ -52,6 +54,18 @@ public data class RawRule(
     public val applyEndPatternLast: Int? = null,
     public val comment: String? = null
 )
+
+/** Prevents Gson from coercing numbers and booleans into scope names. */
+internal class ScopeNameAdapter : TypeAdapter<String>() {
+    override fun write(out: JsonWriter, value: String) {
+        out.value(value)
+    }
+
+    override fun read(input: JsonReader): String {
+        if (input.peek() != JsonToken.STRING) throw JsonSyntaxException("Grammar scopeName must be a string")
+        return input.nextString()
+    }
+}
 
 /** Deserializes both JSON booleans (`true`/`false`) and integers (`1`/`0`) to `Int?`. */
 internal class BooleanOrIntAdapter : TypeAdapter<Int?>() {

@@ -275,6 +275,27 @@ class GrammarReaderPlistTest {
     }
 
     @Test
+    fun `counts the root dictionary and nested patterns toward the plist depth limit`() {
+        // The root dictionary plus 127 array-dictionary pairs reaches 255 containers.
+        val levels = 127
+        val prefix = "<plist><dict><key>scopeName</key><string>source.test</string>" +
+            "<key>patterns</key><array><dict>".repeat(levels)
+        val suffix = "</dict></array>".repeat(levels) + "</dict></plist>"
+        val grammar = GrammarReader.readGrammarFromPlist(prefix + "<key>name</key><string>leaf</string>" + suffix)
+        var patterns = grammar.patterns
+        repeat(levels - 1) { patterns = patterns?.single()?.patterns }
+        assertEquals("leaf", patterns?.single()?.name)
+
+        val beforeOverflow = prefix + "<key>patterns</key>"
+        for (extra in listOf("<array/>", "<array><dict/></array>")) {
+            val error = assertThrows(PlistParseException::class.java) {
+                GrammarReader.readGrammarFromPlist(beforeOverflow + extra + suffix)
+            }
+            assertEquals(beforeOverflow.length, error.offset)
+        }
+    }
+
+    @Test
     fun `ignores unknown plist keys just like JSON`() {
         val plist = """<plist><dict>
             <key>scopeName</key><string>source.test</string>

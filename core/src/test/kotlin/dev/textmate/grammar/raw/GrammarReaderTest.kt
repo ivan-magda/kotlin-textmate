@@ -1,7 +1,9 @@
 package dev.textmate.grammar.raw
 
+import com.google.gson.JsonSyntaxException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -106,6 +108,35 @@ class GrammarReaderTest {
     }
 
     // ── Structural tests ────────────────────────────────────────────
+
+    @Test
+    fun `empty and null JSON inputs fail at the reader`() {
+        for (json in listOf("", "  \n", "null", """{"scopeName":null}""")) {
+            assertThrows(JsonSyntaxException::class.java) { GrammarReader.readGrammar(json) }
+        }
+    }
+
+    @Test
+    fun `JSON and plist grammars require a non-blank string scopeName`() {
+        assertThrows(JsonSyntaxException::class.java) { GrammarReader.readGrammar("{}") }
+        assertThrows(JsonSyntaxException::class.java) { GrammarReader.readGrammarFromPlist("<dict/>") }
+
+        val invalidValues = listOf(
+            "\"\"" to "<string/>",
+            "\"  \"" to "<string>  </string>",
+            "123" to "<integer>123</integer>",
+            "true" to "<true/>",
+            "[]" to "<array/>"
+        )
+        for ((json, xml) in invalidValues) {
+            assertThrows(JsonSyntaxException::class.java) {
+                GrammarReader.readGrammar("""{"scopeName":$json}""")
+            }
+            assertThrows(JsonSyntaxException::class.java) {
+                GrammarReader.readGrammarFromPlist("<dict><key>scopeName</key>$xml</dict>")
+            }
+        }
+    }
 
     @Test
     fun `captures are deserialized with string keys`() {

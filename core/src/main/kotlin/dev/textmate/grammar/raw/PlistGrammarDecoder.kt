@@ -9,13 +9,15 @@ import com.google.gson.JsonPrimitive
 
 internal object PlistGrammarDecoder {
 
-    fun decode(gson: Gson, content: String): RawGrammar {
-        val parsed = PlistParser.parse(content)
+    // Bound the recursive conversion and Gson decoding at Gson 2.14.0's JSON nesting limit.
+    private const val MAX_DEPTH = 255
+
+    fun decode(gson: Gson, content: String): RawGrammar? {
+        val parsed = PlistParser.parse(content, maxDepth = MAX_DEPTH)
         if (parsed !is Map<*, *>) {
             throw PlistParseException("Grammar root must be a <dict>", 0)
         }
         return gson.fromJson(parsed.toJsonElement(), RawGrammar::class.java)
-            ?: throw PlistParseException("Grammar root must be a <dict>", 0)
     }
 
     private fun Any?.toJsonElement(): JsonElement =

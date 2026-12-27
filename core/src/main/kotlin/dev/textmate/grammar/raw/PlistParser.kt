@@ -25,7 +25,7 @@ internal object PlistParser {
     private const val HEX_RADIX = 16
     private const val DECIMAL_RADIX = 10
 
-    fun parse(content: String): Any? = Parser(content).parse()
+    fun parse(content: String, maxDepth: Int = Int.MAX_VALUE): Any? = Parser(content, maxDepth).parse()
 
     private sealed interface Frame
 
@@ -45,7 +45,8 @@ internal object PlistParser {
 
     @Suppress("TooManyFunctions")
     private class Parser(
-        private val source: String
+        private val source: String,
+        private val maxDepth: Int
     ) {
         private val length: Int = source.length
         private var pos: Int = 0
@@ -118,8 +119,8 @@ internal object PlistParser {
 
             when (tag.name) {
                 "plist" -> openPlist(tag, tagStart)
-                "dict" -> openContainer(DictFrame(), tag.selfClosing)
-                "array" -> openContainer(ArrayFrame(), tag.selfClosing)
+                "dict" -> openContainer(DictFrame(), tag.selfClosing, tagStart)
+                "array" -> openContainer(ArrayFrame(), tag.selfClosing, tagStart)
                 "key" -> readKey(tag, tagStart)
                 else -> attachScalar(tag, tagStart)
             }
@@ -172,7 +173,10 @@ internal object PlistParser {
             attach(value)
         }
 
-        private fun openContainer(frame: Frame, selfClosing: Boolean) {
+        private fun openContainer(frame: Frame, selfClosing: Boolean, tagStart: Int) {
+            if (frames.size >= maxDepth) {
+                fail("Property list nesting exceeds $maxDepth containers", tagStart)
+            }
             attach(
                 when (frame) {
                     is DictFrame -> frame.values
