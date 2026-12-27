@@ -5,6 +5,7 @@
 - For grammar fixtures, porting or snapshot changes, check [Upstream](../../docs/UPSTREAM.md).
 - To investigate a performance regression, use the [benchmark comparison procedure](../../docs/BENCHMARK.md#ci-regression-check).
 - For shared build settings and publication metadata, see [Build plugins](../../build-logic/README.md).
+- Before tagging a release, [choose the version](../../RELEASING.md#choosing-the-version) from the changes since the previous published tag.
 
 ## Maintenance
 

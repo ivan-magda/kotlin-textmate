@@ -22,10 +22,30 @@ Configure these in the repository's `maven-central` environment
 
    Generate the Central Portal token at <https://central.sonatype.com> → Account → Generate User Token.
 
+## Choosing the version
+
+For every release, compare the previous published release tag with the commit
+you intend to tag. The current `-SNAPSHOT` version is provisional.
+
+```bash
+git fetch origin main --tags
+previous=$(gh release view --json tagName --jq .tagName)
+candidate=$(git rev-parse origin/main)
+git log --oneline "$previous..$candidate"
+git diff --stat "$previous" "$candidate"
+git diff "$previous" "$candidate" -- core/api/core.api compose-ui/api/compose-ui.api
+```
+
+Review the implementation and tests for changes in behavior, dependencies and
+Android requirements that the API dumps cannot show. Use a patch increment for
+compatible fixes and a minor increment for new compatible functionality.
+Call out any incompatible changes and explain the migration when choosing the
+version. Record the user-facing changes in the release notes.
+
 ## Cutting a release
 
 1. Make sure `main` is green and the Central Portal token behind `MAVEN_CENTRAL_USERNAME`/`MAVEN_CENTRAL_PASSWORD` has not expired. Portal tokens expire on the date chosen when they are generated.
-2. Set the release version in `gradle.properties` (`VERSION_NAME`, drop `-SNAPSHOT`) and update the install coordinates in `README.md`.
+2. [Choose the version](#choosing-the-version) from the changes since the previous release. Set `VERSION_NAME` in `gradle.properties` to that version and update the install coordinates in `README.md`.
 3. Commit as `Release X.Y.Z`.
 4. Tag and push:
 
