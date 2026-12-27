@@ -34,6 +34,9 @@ updates:
       minor-and-patch:
         patterns:
           - "*"
+        exclude-patterns:
+          # Review Gson's Android minimum separately, even if the API 23 smoke test passes.
+          - "com.google.code.gson:gson"
         update-types:
           - minor
           - patch

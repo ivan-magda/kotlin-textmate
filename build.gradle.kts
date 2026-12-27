@@ -14,7 +14,7 @@ plugins {
 }
 
 apiValidation {
-    ignoredProjects.addAll(listOf("sample-app", "benchmark"))
+    ignoredProjects.addAll(listOf("sample-app", "benchmark", "core-android-test"))
 }
 
 val detektModules = listOf("core", "compose-ui")
