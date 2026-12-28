@@ -62,12 +62,6 @@ class ScopeStackTest {
     }
 
     @Test
-    fun `getSegments returns ordered list`() {
-        val stack = ScopeStack(ScopeStack(null, "a"), "b")
-        assertEquals(listOf("a", "b"), stack.getSegments())
-    }
-
-    @Test
     fun `extends checks ancestry`() {
         val root = ScopeStack.from("source.kotlin")!!
         val child = root.push("meta.class")

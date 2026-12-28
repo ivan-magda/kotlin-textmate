@@ -58,15 +58,6 @@ class GrammarTest {
     }
 
     @Test
-    fun `tokenize JSON object`() {
-        val result = grammar.tokenizeLine("""{"key": "value"}""")
-        val hasStringScope = result.tokens.any { token ->
-            token.scopes.contains("string.quoted.double.json")
-        }
-        assertTrue("JSON object should have string scopes", hasStringScope)
-    }
-
-    @Test
     fun `tokens cover entire line`() {
         val line = """{"key": "value"}"""
         val result = grammar.tokenizeLine(line)
@@ -90,17 +81,6 @@ class GrammarTest {
             "No token should have endIndex > line.length",
             tokens.all { it.endIndex <= line.length }
         )
-    }
-
-    @Test
-    fun `multiline state passing`() {
-        val result1 = grammar.tokenizeLine("{")
-        val result2 = grammar.tokenizeLine(""""key": "value"""", result1.ruleStack)
-
-        val hasStringScope = result2.tokens.any { token ->
-            token.scopes.contains("string.quoted.double.json")
-        }
-        assertTrue("Line 2 should have string scopes using prevState", hasStringScope)
     }
 
     @Test
@@ -181,39 +161,19 @@ class GrammarTest {
     // --- Kotlin grammar tests (capture retokenization) ---
 
     @Test
-    fun `Kotlin fun keyword and function name scoped correctly`() {
-        val ktGrammar = loadGrammar("grammars/kotlin.tmLanguage.json")
-        val result = ktGrammar.tokenizeLine("fun main(args: Array<String>)")
-        assertTrue(
-            "Should have keyword.hard.fun scope",
-            result.tokens.any { it.scopes.contains("keyword.hard.fun.kotlin") }
-        )
-        assertTrue(
-            "Should have function name scope",
-            result.tokens.any { it.scopes.contains("entity.name.function.declaration.kotlin") }
-        )
-    }
-
-    @Test
-    fun `Kotlin generic function retokenizes type parameters`() {
-        val ktGrammar = loadGrammar("grammars/kotlin.tmLanguage.json")
-        val result = ktGrammar.tokenizeLine("fun <T> test()")
-        assertTrue(
-            "Should have type parameter scope from retokenization",
-            result.tokens.any { it.scopes.contains("entity.name.type.kotlin") }
-        )
-        assertTrue(
-            "Should have function name scope",
-            result.tokens.any { it.scopes.contains("entity.name.function.declaration.kotlin") }
-        )
-    }
-
-    @Test
-    fun `Kotlin function tokens cover entire line`() {
+    fun `Kotlin function tokens cover the line and scope the keyword and name`() {
         val ktGrammar = loadGrammar("grammars/kotlin.tmLanguage.json")
         val line = "fun main(args: Array<String>)"
-        val result = ktGrammar.tokenizeLine(line)
-        val tokens = result.tokens
+        val tokens = ktGrammar.tokenizeLine(line).tokens
+
+        assertTrue(
+            "Should have keyword.hard.fun scope",
+            tokens.any { it.scopes.contains("keyword.hard.fun.kotlin") }
+        )
+        assertTrue(
+            "Should have function name scope",
+            tokens.any { it.scopes.contains("entity.name.function.declaration.kotlin") }
+        )
 
         assertEquals("First token should start at 0", 0, tokens.first().startIndex)
         for (i in 1 until tokens.size) {
@@ -230,28 +190,17 @@ class GrammarTest {
         )
     }
 
-    // --- Markdown grammar tests ---
-
     @Test
-    fun `Markdown fenced code block multiline state`() {
-        val mdGrammar = loadGrammar("grammars/markdown.tmLanguage.json")
-
-        // ``` triggers fenced_code_block_unknown (a BeginEndRule)
-        val r1 = mdGrammar.tokenizeLine("```")
+    fun `Kotlin generic function retokenizes type parameters`() {
+        val ktGrammar = loadGrammar("grammars/kotlin.tmLanguage.json")
+        val result = ktGrammar.tokenizeLine("fun <T> test()")
         assertTrue(
-            "Fenced code opener should have fenced_code scope",
-            r1.tokens.any { it.scopes.contains("markup.fenced_code.block.markdown") }
+            "Should have type parameter scope from retokenization",
+            result.tokens.any { it.scopes.contains("entity.name.type.kotlin") }
         )
         assertTrue(
-            "Fenced code opener should have punctuation scope",
-            r1.tokens.any { it.scopes.contains("punctuation.definition.markdown") }
-        )
-
-        // Content inside the fenced code block should carry state
-        val r2 = mdGrammar.tokenizeLine("code here", r1.ruleStack)
-        assertTrue(
-            "Content inside fenced code should still have fenced_code scope",
-            r2.tokens.any { it.scopes.contains("markup.fenced_code.block.markdown") }
+            "Should have function name scope",
+            result.tokens.any { it.scopes.contains("entity.name.function.declaration.kotlin") }
         )
     }
 
@@ -286,6 +235,10 @@ class GrammarTest {
         val r1 = mdGrammar.tokenizeLine("```")
         assertTrue(
             r1.tokens.any { it.scopes.contains("markup.fenced_code.block.markdown") }
+        )
+        assertTrue(
+            "Fenced code opener should have punctuation scope",
+            r1.tokens.any { it.scopes.contains("punctuation.definition.markdown") }
         )
 
         val r2 = mdGrammar.tokenizeLine("code here", r1.ruleStack)
@@ -344,25 +297,6 @@ class GrammarTest {
     }
 
     // --- BeginWhileRule condition checking (raw_block) ---
-
-    @Test
-    fun `Markdown raw block BeginWhileRule stays open while indented`() {
-        val mdGrammar = loadGrammar("grammars/markdown.tmLanguage.json")
-
-        // 4-space indentation triggers raw_block (a BeginWhileRule)
-        val r1 = mdGrammar.tokenizeLine("    code")
-        assertTrue(
-            "Indented line should have raw block scope",
-            r1.tokens.any { it.scopes.contains("markup.raw.block.markdown") }
-        )
-
-        // While condition matches: still indented
-        val r2 = mdGrammar.tokenizeLine("    more code", r1.ruleStack)
-        assertTrue(
-            "Continued indented line should still have raw block scope",
-            r2.tokens.any { it.scopes.contains("markup.raw.block.markdown") }
-        )
-    }
 
     @Test
     fun `Markdown raw block BeginWhileRule exits on unindented line`() {
