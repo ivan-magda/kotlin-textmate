@@ -1,7 +1,7 @@
 [versions]
 # Kotlin & Android
 kotlin = "2.0.21"
-agp = "8.7.3"
+agp = "9.5.3"
 jvmTarget = "17"
 
 # Android SDK
