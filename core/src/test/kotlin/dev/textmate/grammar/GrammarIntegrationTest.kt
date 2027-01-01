@@ -1,10 +1,13 @@
 package dev.textmate.grammar
 
 import dev.textmate.grammar.raw.GrammarReader
+import dev.textmate.grammar.raw.RawGrammar
+import dev.textmate.grammar.raw.RawRule
 import dev.textmate.grammar.tokenize.StateStack
 import dev.textmate.regex.JoniOnigLib
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -55,6 +58,48 @@ class GrammarIntegrationTest {
             state = result.ruleStack
         }
         return results
+    }
+
+    private fun anchoredGrammar(): Grammar {
+        val block = RawRule(
+            begin = "START\\n?",
+            end = "END",
+            name = "meta.block",
+            patterns = listOf(
+                RawRule(match = "\\Gfoo", name = "keyword.anchored"),
+                RawRule(begin = "<", end = ">", name = "meta.inner")
+            )
+        )
+        val raw = RawGrammar(scopeName = "source.test", patterns = listOf(block))
+        return Grammar(raw.scopeName, raw, JoniOnigLib())
+    }
+
+    @Test
+    fun `line states differ when only one begin match consumes the newline`() {
+        val grammar = anchoredGrammar()
+        val withNewline = grammar.tokenizeLine("START").ruleStack
+        val withSpace = grammar.tokenizeLine("START ").ruleStack
+
+        assertEquals("keyword.anchored", grammar.tokenizeLine("foo", withNewline).tokens.single().scopes.last())
+        assertEquals("meta.block", grammar.tokenizeLine("foo", withSpace).tokens.single().scopes.last())
+        assertNotEquals(withNewline, withSpace)
+    }
+
+    @Test
+    fun `nested states retain the parent newline distinction until the outer block closes`() {
+        val grammar = anchoredGrammar()
+        val withNewline = tokenizeLines(grammar, "START", "<", ">", "foo", "END")
+        val withSpace = tokenizeLines(grammar, "START ", "<", ">", "foo", "END")
+
+        assertEquals("meta.inner", withNewline[1].second.tokens.single().scopes.last())
+        assertEquals(withNewline[1].second.tokens, withSpace[1].second.tokens)
+        assertNotEquals(withNewline[1].second.ruleStack, withSpace[1].second.ruleStack)
+        assertEquals("keyword.anchored", withNewline[3].second.tokens.single().scopes.last())
+        assertEquals("meta.block", withSpace[3].second.tokens.single().scopes.last())
+        val left = withNewline.last().second.ruleStack
+        val right = withSpace.last().second.ruleStack
+        assertEquals(left, right)
+        assertEquals(left.hashCode(), right.hashCode())
     }
 
     // --- JSON integration tests ---

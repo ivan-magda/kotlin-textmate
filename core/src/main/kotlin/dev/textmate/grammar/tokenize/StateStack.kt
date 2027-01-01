@@ -55,6 +55,8 @@ public class StateStackImpl(
                 if (x == null && y == null) return true
                 if (x == null || y == null) return false
                 if (x.depth != y.depth || x.ruleId != y.ruleId || x.endRule != y.endRule) return false
+                // This flag controls whether \G can match at the start of the next line.
+                if (x.beginRuleCapturedEOL != y.beginRuleCapturedEOL) return false
                 x = x.parent
                 y = y.parent
             }
@@ -197,6 +199,7 @@ public class StateStackImpl(
             hash = 31 * hash + el.depth
             hash = 31 * hash + el.ruleId.hashCode()
             hash = 31 * hash + (el.endRule?.hashCode() ?: 0)
+            hash = 31 * hash + el.beginRuleCapturedEOL.hashCode()
             el = el.parent
         }
         // Include contentNameScopesList
