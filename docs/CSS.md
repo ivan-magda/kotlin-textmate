@@ -34,7 +34,7 @@ Without the space after `<style>`, the preceding `>` prevents a tag match.
 The PHP host also requests `text.html.php.blade`, which is absent from
 the VS Code snapshot.
 
-## Capture limitation
+## Limitations
 
 On `a button {` from offset 1, the selector must match at `[2, 2)` with
 group 1 at `[0, 1)`. The split retains that capture. On ` button {`,
@@ -42,3 +42,7 @@ the original start-of-line branch captures an empty string at offset zero.
 The split leaves group 1 unmatched. KotlinTextMate represents both as
 `[0, 0)`, but vscode-oniguruma 2.0.1 distinguishes them. Keep the original
 grammar for other engines and for consumers that need that distinction.
+
+The edit retains the grammar's `\s` check. With a non-breaking space (U+00A0)
+between `a` and `button`, the reference still matches at offset 2, but Joni
+misses the selector. See [Unicode shorthand classes](https://github.com/ivan-magda/kotlin-textmate/issues/83).
