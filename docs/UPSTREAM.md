@@ -42,6 +42,37 @@ npm run check
 For an intentional update, run `npm run generate` in that directory, inspect the diff and
 rerun both checks. Investigate mismatches before changing the expected output.
 
+## JavaScript and TypeScript resource declarations
+
+Some VS Code grammars leave a declaration open after `using x = foo();` or
+`await using x = foo();` with Joni 2.2.12. The next line's `const` then gets
+`variable.other.constant.js` instead of `storage.type.js`. The bundled JavaScript
+sample predates this rule.
+
+If you maintain a copy of the [VS Code JavaScript grammar](https://github.com/microsoft/vscode/blob/2b340e82846db589c2575b1aee8aa9edb49c1479/extensions/javascript/syntaxes/JavaScript.tmLanguage.json#L450),
+inspect `repository["var-expr"].patterns[2].end`. The same rule occurs in JSX, TS and TSX.
+In the decoded expression, replace only the exact lookbehind below, then serialize the
+grammar again. Leave other versions untouched if the expression differs.
+
+```diff
+-(?<!^using|[^\._$[:alnum:]]using|^await\s+using|[^\._$[:alnum:]]await\s+using)
++(?<!^using|[^\._$[:alnum:]]using)
+```
+
+Whitespace before `using` already satisfies the second alternative. The longer alternatives
+add a variable-length lookbehind, which makes Joni reject the entire end rule.
+[UsingDeclarationTest](../core/src/test/kotlin/dev/textmate/conformance/UsingDeclarationTest.kt)
+checks a reduced rule. For the full grammar, carry the outgoing state into `const y = 1;`
+and check the semicolon, the keyword and a final depth of one.
+
+The [24 documents in #76](https://github.com/ivan-magda/kotlin-textmate/issues/76)
+matched the reference on all 200 lines across the four edited grammars. The VS Code
+snapshot above uses [48f6086](https://github.com/microsoft/TypeScript-TmLanguage/commit/48f608692aa6d6ad7bd65b478187906c798234a8).
+The same edit also passed on local conversions of
+[2206771](https://github.com/microsoft/TypeScript-TmLanguage/commit/22067717035e922cc14f200bac6d34ecf495b0ad)
+and [92db40d](https://github.com/microsoft/TypeScript-TmLanguage/commit/92db40d9a2aac87818fa6e71cc3df5a7ed6563f5).
+KotlinTextMate does not rewrite the grammar at runtime.
+
 ## Fixture coverage
 
 The [generator](../tools/generate-golden/generate.mjs) loads upstream packages with
