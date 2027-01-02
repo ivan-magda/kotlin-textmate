@@ -4,6 +4,7 @@ import dev.textmate.grammar.Grammar
 import dev.textmate.grammar.Token
 import dev.textmate.regex.JoniOnigLib
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 // Reference ranges from vscode-textmate 9.3.2 and vscode-oniguruma 2.0.1 with the bundled rule.
@@ -45,7 +46,7 @@ class MarkdownStrikethroughTest {
         assertEquals(listOf(10 to 15, 10 to 12, 12 to 13, 13 to 15), captures("~~a~~ and ~~b~~", 5))
         assertEquals(listOf(0 to 8, 0 to 2, 2 to 6, 6 to 8), captures("~~foo_~~!"))
         for (line in listOf("\\~~text~~", "abc~~_~~x", "~~foo_~~bar", "~~foo_~~ё", "ж~~_x~~", "~~unfinished")) {
-            assertEquals(line, null, captures(line))
+            assertNull(line, captures(line))
         }
     }
 
@@ -53,7 +54,8 @@ class MarkdownStrikethroughTest {
     fun `candidate allows emphasis within a strike and leaves fenced code alone`() {
         val grammar = candidateGrammar()
         val nested = grammar.tokenizeLine("~~*bold*~~")
-        assertEquals(Token(3, 7, strike + "markup.italic.markdown"), nested.tokens[2])
+        val emphasizedText = nested.tokens.singleOrNull { it.startIndex == 3 }
+        assertEquals(Token(3, 7, strike + "markup.italic.markdown"), emphasizedText)
 
         val open = grammar.tokenizeLine("```")
         val code = grammar.tokenizeLine("~~text~~", open.ruleStack)
