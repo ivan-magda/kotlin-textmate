@@ -41,5 +41,9 @@
   {"scope": "source.yaml", "file": "yaml-timestamp.yaml", "lines": ["%YAML 1.1", "---", "when: 2026-2-3 9:00:00Z", "next: 4"]},
   {"scope": "source.yaml", "file": "yaml-flow-timestamp.yaml", "lines": ["%YAML 1.1", "---", "when: [2026-2-3 9:00:00Z]", "next: 4"]},
   {"scope": "source.yaml.embedded", "file": "yaml-embedded-map.yaml", "lines": ["a: 1", "next: 4"]},
-  {"scope": "source.yaml.embedded", "file": "yaml-embedded-sequence.yaml", "lines": ["- item", "next: 4"]}
+  {"scope": "source.yaml.embedded", "file": "yaml-embedded-sequence.yaml", "lines": ["- item", "next: 4"]},
+  {"scope": "source.yaml", "file": "yaml-1.1-block-sequence.yaml", "lines": ["%YAML 1.1", "---", "- item", "- next"]},
+  {"scope": "source.yaml", "file": "yaml-1.1-invalid-tag-escape.yaml", "lines": ["%YAML 1.1", "---", "!%GG item", "after"]},
+  {"scope": "source.yaml", "file": "yaml-1.2-invalid-tag-escape.yaml", "lines": ["!%GG item", "after"]},
+  {"scope": "text.html.markdown", "file": "yaml-front-matter.md", "lines": ["---", "key: value", "---", "after"]}
 ]

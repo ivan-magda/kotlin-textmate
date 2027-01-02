@@ -8,11 +8,29 @@ node tools/compare-vscode/compare.mjs --targeted tools/compare-vscode/yaml.json
 ./gradlew :core:test --tests 'dev.textmate.regex.YamlPatternTest'
 ```
 
-Inspect suite `extra` in `build/compare-vscode/result/report.json`. These
-[documents](yaml.json) have separate initial states. They do not change the
-baseline expectations. With Joni 2.2.12, 70 of 78 lines differ in text tokens,
-49 in depth and 53 in unthemed binary tokens. No includes are missing. The first
-30 documents reproduce 44 text differences in 48 lines.
+Inspect suite `extra` in `build/compare-vscode/result/report.json`. The 47
+[documents](yaml.json) start with fresh states and leave the baseline expectations
+unchanged. With Joni 2.2.12, 75 of 92 lines differ in text tokens, 53 in depth
+and 55 in unthemed binary tokens. The first 30 documents reproduce 44 text
+differences in 48 lines. Only the Markdown host requests scopes missing from
+the pinned pool. All six YAML grammars are present.
+
+## Reaching the versioned rules and front matter
+
+- `yaml-1.1-block-sequence.yaml` selects YAML 1.1 through `source.yaml` with
+  `%YAML 1.1` and `---`. The reference marks the hyphen in `- item` as
+  `punctuation.definition.block.sequence.item.yaml`. Joni marks it invalid
+  and treats `- next` as plain text.
+- `yaml-1.1-invalid-tag-escape.yaml` and `yaml-1.2-invalid-tag-escape.yaml`
+  isolate the two malformed percent escape rules. The latter uses the
+  default version. On `!%GG item` the reference marks `%GG` at `[1, 4)` as
+  invalid. Joni gives it `storage.type.tag.shorthand.yaml`. The stack depths agree.
+- `yaml-front-matter.md` starts in `text.html.markdown`. The opening `---`
+  has identical tokens but leaves the reference at depth 4 and Kotlin
+  at depth 3. The reference checks the YAML `while` rule on `key: value`.
+  The missed opener keeps Kotlin from reaching that rule. Both engines agree
+  again at the closing `---` and on the following paragraph. The Markdown
+  strikethrough fallback is tracked separately in [#9](https://github.com/ivan-magda/kotlin-textmate/issues/9).
 
 ## Character classes that compile
 
@@ -31,6 +49,12 @@ to match to assign a key scope.
 The static scan finds 14 distinct expressions in 26 fields. Filter
 `report.json` for `kind == "rejected"` and scopes starting with `source.yaml`
 to find each source and all copies. The rows below group identical expressions.
+
+In a separate trace the reference selected all 14 expressions across these
+documents. Disabling each expression in turn changed tokens or stack depth in
+at least one document. Joni reported 12 of the 14 rejections during tokenization.
+Only its static scan reported the YAML 1.1 flow timestamp and legacy front
+matter `while` expressions.
 
 | YAML scope suffix | Rule or field | Fields | Check or alternative |
 | --- | --- | ---: | --- |
