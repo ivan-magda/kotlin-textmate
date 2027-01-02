@@ -28,6 +28,7 @@ class YamlPatternTest {
         assertEquals(CaptureIndex(4, 5, 1), at(4))
         assertEquals(CaptureIndex(6, 7, 1), at(6))
         assertEquals(CaptureIndex(13, 15, 2), at(13))
+        // Search backwards on the same input. \G must follow the new start offset.
         assertEquals(CaptureIndex(4, 5, 1), at(4))
         for (offset in 15..17) assertNull(at(offset))
     }
