@@ -6,19 +6,85 @@ import { isDeepStrictEqual } from "node:util";
 const digest = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const size = (items) => new Set(items).size;
 
-function summarize(documents, findings) {
+function summarize(documents) {
+  const findings = documents.flatMap((doc) => doc.findings);
   const roots = (kind) => size(findings.filter((row) => row.kind === kind).map((row) => row.scope));
   const count = (kind) => findings.filter((row) => row.kind === kind).length;
   return {
     documents: documents.length,
     roots: size(documents.map((doc) => doc.scope)),
-    lines: documents.reduce((count, doc) => count + doc.lines.length, 0),
-    text: count("text"), depth: count("depth"), binary: count("binary"),
-    any: size(findings.filter((row) => row.line).map((row) => [row.scope, row.file, row.line].join("\t"))),
-    timeouts: count("stoppedEarly"), textRoots: roots("text"), missingRoots: roots("missing"),
-    fallbackRoots: roots("fallback"), fallbacks: count("fallback"),
+    lines: documents.reduce((total, doc) => total + doc.lineCount, 0),
+    text: count("text"),
+    depth: count("depth"),
+    binary: count("binary"),
+    any: documents.reduce((total, doc) => total + doc.differentLines, 0),
+    timeouts: count("stoppedEarly"),
+    textRoots: roots("text"),
+    missingRoots: roots("missing"),
+    fallbackRoots: roots("fallback"),
+    fallbacks: count("fallback"),
     patterns: size(findings.filter((row) => row.kind === "fallback").map((row) => row.pattern)),
   };
+}
+
+function compareDocument({ suite, scope, file, lines }, reference, kotlin, grammarScopes, origins) {
+  if (lines.length !== kotlin.rows.length || lines.length !== reference.rows.length) {
+    throw new Error("Incomplete results for " + file);
+  }
+
+  const doc = { suite, scope, file };
+  const findings = [];
+  for (const pattern of kotlin.failed) {
+    findings.push({ ...doc, kind: "fallback", pattern, candidates: origins.get(pattern) ?? [] });
+  }
+  const missing = new Set([...kotlin.missing, ...reference.missing]);
+  if (missing.size) {
+    const available = grammarScopes.filter((name) => missing.has(name));
+    findings.push({ ...doc, kind: "missing", available, kotlin: kotlin.missing, reference: reference.missing });
+  }
+
+  let differentLines = 0;
+  for (const [index, source] of lines.entries()) {
+    const actual = kotlin.rows[index];
+    const expected = reference.rows[index];
+    const differences = ["text", "binary", "depth"].filter(
+      (kind) => !isDeepStrictEqual(actual[kind], expected[kind]),
+    );
+    // Even matching tokens are inconclusive if either engine stopped early.
+    if (actual.stoppedEarly.some(Boolean) || expected.stoppedEarly.some(Boolean)) {
+      differences.push("stoppedEarly");
+    }
+    if (differences.length === 0) continue;
+    differentLines++;
+    for (const kind of differences) {
+      findings.push({ ...doc, kind, line: index + 1, source, kotlin: actual[kind], reference: expected[kind] });
+    }
+  }
+  return { suite, scope, lineCount: lines.length, differentLines, findings };
+}
+
+export function compareDocuments(inputs, reference, kotlin) {
+  const staticFindings = [];
+  const origins = new Map();
+  for (const { field, rejected } of kotlin.staticFailures) {
+    staticFindings.push({ suite: "static", kind: "rejected", ...field, rejected });
+    for (const pattern of rejected) {
+      if (!origins.has(pattern)) origins.set(pattern, []);
+      origins.get(pattern).push({ file: field.file, pointer: field.pointer });
+    }
+  }
+
+  const grammarScopes = inputs.grammars.map((grammar) => grammar.scope);
+  const documents = inputs.documents.map((doc, index) =>
+    compareDocument(doc, reference.documents[index], kotlin.documents[index], grammarScopes, origins),
+  );
+  const findings = staticFindings.concat(documents.flatMap((doc) => doc.findings));
+
+  const summary = {};
+  for (const [suite, docs] of Object.entries(Object.groupBy(documents, (doc) => doc.suite))) {
+    summary[suite] = summarize(docs);
+  }
+  return { summary, findings };
 }
 
 // Fingerprint the two complete rows. Counting lines or recording just their
@@ -29,46 +95,7 @@ function signature({ suite, scope, file, line, pointer, kind, ...detail }) {
 }
 
 export function compare(inputs, reference, kotlin, output) {
-  const findings = [];
-  const origins = new Map();
-  for (const { field, rejected } of kotlin.staticFailures) {
-    findings.push({ suite: "static", kind: "rejected", ...field, rejected });
-    for (const pattern of rejected) {
-      if (!origins.has(pattern)) origins.set(pattern, []);
-      origins.get(pattern).push({ file: field.file, pointer: field.pointer });
-    }
-  }
-
-  for (const [i, { suite, scope, file, lines }] of inputs.documents.entries()) {
-    const doc = { suite, scope, file };
-    const actual = kotlin.documents[i];
-    const expected = reference.documents[i];
-    if (lines.length !== actual.rows.length || lines.length !== expected.rows.length) {
-      throw new Error("Incomplete results for " + file);
-    }
-    for (const pattern of actual.failed) {
-      findings.push({ ...doc, kind: "fallback", pattern, candidates: origins.get(pattern) ?? [] });
-    }
-    const missing = new Set([...actual.missing, ...expected.missing]);
-    if (missing.size) {
-      const available = inputs.grammars.map((g) => g.scope).filter((name) => missing.has(name));
-      findings.push({ ...doc, kind: "missing", available, kotlin: actual.missing, reference: expected.missing });
-    }
-    for (const [index, row] of actual.rows.entries()) {
-      for (const kind of ["text", "binary", "depth", "stoppedEarly"]) {
-        const a = row[kind];
-        const b = expected.rows[index][kind];
-        if (kind === "stoppedEarly" ? a.some(Boolean) || b.some(Boolean) : !isDeepStrictEqual(a, b)) {
-          findings.push({ ...doc, kind, line: index + 1, source: lines[index], kotlin: a, reference: b });
-        }
-      }
-    }
-  }
-
-  const summary = {};
-  for (const [suite, docs] of Object.entries(Object.groupBy(inputs.documents, (doc) => doc.suite))) {
-    summary[suite] = summarize(docs, findings.filter((row) => row.suite === suite));
-  }
+  const { summary, findings } = compareDocuments(inputs, reference, kotlin);
   console.table(summary);
   summary.static = {
     fields: kotlin.staticFailures.length,

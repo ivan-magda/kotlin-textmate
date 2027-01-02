@@ -26,12 +26,19 @@ private data class Field(val scope: String, val file: String, val pointer: Strin
 private fun tokenize(doc: Document, byScope: Map<String, RawGrammar>): Map<String, Any> {
     val lib = JoniOnigLib()
     val missing = sortedSetOf<String>()
+    fun lookup(scope: String): RawGrammar? {
+        val raw = byScope[scope]
+        if (raw == null) missing.add(scope)
+        return raw
+    }
+
+    val injections = doc.injections.orEmpty().map(byScope::getValue)
     val grammar = Grammar(
         doc.scope,
         byScope.getValue(doc.scope),
         lib,
-        grammarLookup = { scope -> byScope[scope].also { if (it == null) missing.add(scope) } },
-        injectionLookup = doc.injections?.let { scopes -> { scopes.map(byScope::getValue) } }
+        grammarLookup = ::lookup,
+        injectionLookup = { injections }
     )
     val metadata = TokenMetadataConfig(initialLanguageId = 7)
     var textStack: StateStack? = null
@@ -59,8 +66,10 @@ private fun scan(fields: List<Field>): List<Map<String, Any>> {
         if (delimiter && regex.hasBackReferences) continue
         candidates[field] = if (regex.hasAnchor) {
             setOf(
-                regex.resolveAnchors(true, true), regex.resolveAnchors(false, true),
-                regex.resolveAnchors(true, false), regex.resolveAnchors(false, false)
+                regex.resolveAnchors(allowA = true, allowG = true),
+                regex.resolveAnchors(allowA = false, allowG = true),
+                regex.resolveAnchors(allowA = true, allowG = false),
+                regex.resolveAnchors(allowA = false, allowG = false)
             )
         } else {
             setOf(regex.source)

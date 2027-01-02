@@ -21,7 +21,8 @@ the revisions, file selection, mappings and how to update the manifest.
 
 These are the initial numbers with JDK 17, Joni 2.2.12, JCodings 1.0.67,
 vscode-textmate 9.3.2 and vscode-oniguruma 2.0.1. Each difference column counts
-lines. A line can differ in several ways.
+lines. The Any column counts a line once per document even when several fields
+differ or two documents share a filename.
 
 | Suite | Documents | Lines | Text | Depth | Binary | Any |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -95,3 +96,5 @@ node tools/compare-vscode/compare.mjs --offline
 
 Add small regressions to the normal tests for confirmed fixes, run
 `./gradlew :core:test` and [check the golden snapshots](../../docs/UPSTREAM.md#token-conformance).
+
+To test report counting without the corpus, run `node --test tools/compare-vscode/report.test.mjs`.

@@ -12,7 +12,7 @@ beforeProject { project ->
             description = 'Tokenizes the pinned VS Code comparison documents.'
             classpath(tests.map { it.runtimeClasspath })
             mainClass.set('comparison.CompareKt')
-            args(report.get())
+            doFirst { args(report.get()) }
         }
     }
 }
