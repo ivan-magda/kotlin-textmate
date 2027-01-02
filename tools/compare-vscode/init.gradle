@@ -1,0 +1,18 @@
+// Only the opt-in command adds these Kotlin sources. Test compilation gives the
+// runner access to the same internal diagnostics as the regression tests.
+beforeProject { project ->
+    if (project.path != ':core') return
+    project.pluginManager.withPlugin('org.jetbrains.kotlin.jvm') {
+        def sources = project.providers.gradleProperty('comparisonSources')
+        def report = project.providers.gradleProperty('comparisonOutput')
+        project.kotlin.sourceSets.named('test') { kotlin.srcDir(sources) }
+        def tests = project.sourceSets.named('test')
+        project.tasks.register('compareVSCode', JavaExec) {
+            group = 'verification'
+            description = 'Tokenizes the pinned VS Code comparison documents.'
+            classpath(tests.map { it.runtimeClasspath })
+            mainClass.set('comparison.CompareKt')
+            doFirst { args(report.get()) }
+        }
+    }
+}
