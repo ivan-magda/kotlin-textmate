@@ -61,9 +61,11 @@ grammar again. Leave other versions untouched if the expression differs.
 
 Whitespace before `using` already satisfies the second alternative. The longer alternatives
 add a variable-length lookbehind, which makes Joni reject the entire end rule.
-[UsingDeclarationTest](../core/src/test/kotlin/dev/textmate/conformance/UsingDeclarationTest.kt)
-checks a reduced rule. For the full grammar, carry the outgoing state into `const y = 1;`
-and check the semicolon, the keyword and a final depth of one.
+
+To verify the JavaScript edit, tokenize each declaration above in a fresh document.
+Pass its outgoing state to `const y = 1;` on the next line. The first semicolon
+should have `punctuation.terminator.statement.js`, and `const` at `[0, 5)` should
+have `storage.type.js`. Both lines should end at depth one.
 
 The [24 documents in #76](https://github.com/ivan-magda/kotlin-textmate/issues/76)
 matched the reference on all 200 lines across the four edited grammars. The VS Code
