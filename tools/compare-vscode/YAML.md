@@ -5,7 +5,6 @@ the [comparison tool](README.md) and the six [pinned YAML grammars](https://gith
 
 ```sh
 node tools/compare-vscode/compare.mjs --targeted tools/compare-vscode/yaml.json
-./gradlew :core:test --tests 'dev.textmate.regex.YamlPatternTest'
 ```
 
 Inspect suite `extra` in `build/compare-vscode/result/report.json`. The 47
@@ -75,8 +74,8 @@ matter `while` expressions.
 
 Descending bounds consume greedily without giving characters back.
 `a{2,0}a` fails on `aa` and matches `aaa`. Swapping the bounds alone would
-also accept `aa`. The [scanner tests](../../core/src/test/kotlin/dev/textmate/regex/YamlPatternTest.kt)
-exercise portable alternatives. KotlinTextMate leaves the grammar unchanged.
+also accept `aa`. The atomic form `(?>a{0,2})a` preserves both outcomes in
+Joni. KotlinTextMate leaves the grammar unchanged.
 
 ## Remaining lookbehind constraints
 
