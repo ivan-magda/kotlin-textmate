@@ -180,6 +180,19 @@ Production VS Code grammars use `1`/`0`. First-mate test fixture grammars use `t
 
 This departs from vscode-textmate, which stores the ID on the rule object itself (`rule.id`). The per-Grammar cache avoids cross-grammar pollution when multiple `Grammar` instances share the same `RawGrammar` object graph, and preserves `data class` semantics (stable `equals`/`hashCode`). `IdentityHashMap` (not `HashMap`) is required because structurally-equal `RawRule` objects at different tree positions must compile to independent rules. No `deepClone()` is needed.
 
+### Recursive includes
+
+A named include can refer to a reserved rule ID before compilation finishes.
+The compiler keeps the reference. It marks a branch as dependent on recursion
+only if it can contribute patterns solely through such references. This carries the
+dependency across begin rules, which start separate scanners.
+
+Each scanner expands include-only rules in grammar order. It remembers branches
+that encounter an include-only cycle or a marked dependency. Revisiting those
+branches would enumerate many paths to the same patterns. Independent siblings
+can still contribute duplicate patterns, which a custom scanner can observe.
+The traversal state is local to construction of the scanner's pattern list.
+
 ### Anchor caching in RegExpSource
 
 Patterns containing `\A` (start-of-string) or `\G` (previous match position) need 4 regex variants (each anchor allowed or disallowed). `RegExpSource` precomputes all 4 string variants at construction time and stores them in an `AnchorCache`. `RegExpSourceList` maintains 5 compiled scanner cache slots (1 no-anchor + 4 anchor combinations). This avoids regex recompilation during the hot tokenization loop.
