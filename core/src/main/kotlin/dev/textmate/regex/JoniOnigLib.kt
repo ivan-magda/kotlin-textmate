@@ -60,10 +60,10 @@ public class JoniOnigLib : IOnigLib {
     }
 
     private fun compilePattern(pattern: String, id: Int, trackSentinel: Boolean): PatternDefinition {
-        // Joni rejects the variable-width lookbehind shared by the C# await rules.
-        // Keep both captures intact and check the excluded prefix at each match.
-        val excludeAwaitMember = pattern == """(?<!\.\s*)\b(await)\b"""
-        val source = if (excludeAwaitMember) """\b(await)\b""" else pattern
+        // Joni handles the boundaries and capture. Check the variable-width
+        // lookbehind at each match without consuming the prefix.
+        val excludeAfterDot = isWordWithDotLookbehind(pattern)
+        val source = if (excludeAfterDot) pattern.substring(DOT_LOOKBEHIND.length) else pattern
         val patternBytes = source.toByteArray(Charsets.UTF_8)
         val regex = try {
             Regex(
@@ -82,12 +82,22 @@ public class JoniOnigLib : IOnigLib {
         return PatternDefinition(
             id = id,
             regex = regex,
-            excludeAwaitMember = excludeAwaitMember,
+            excludeAfterDot = excludeAfterDot,
             useSearchCache = id >= 0 && !pattern.contains("\\G") && !pattern.contains("\\K")
         )
     }
 
+    private fun isWordWithDotLookbehind(pattern: String): Boolean {
+        if (!pattern.startsWith(WORD_PREFIX) || !pattern.endsWith(WORD_SUFFIX)) return false
+        val word = pattern.substring(WORD_PREFIX.length, pattern.length - WORD_SUFFIX.length)
+        return word.isNotEmpty() && word.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '_' }
+    }
+
     private companion object {
+        private const val DOT_LOOKBEHIND = """(?<!\.\s*)"""
+        private const val WORD_PREFIX = """$DOT_LOOKBEHIND\b("""
+        private const val WORD_SUFFIX = """)\b"""
+
         val NEVER_MATCH_REGEX: Regex by lazy {
             val bytes = "(?!)".toByteArray(Charsets.UTF_8)
             Regex(bytes, 0, bytes.size, Option.CAPTURE_GROUP, UTF8Encoding.INSTANCE, Syntax.DEFAULT, WarnCallback.NONE)
@@ -101,7 +111,7 @@ internal class SearchTimeoutException(cause: Throwable? = null) : RuntimeExcepti
 internal class PatternDefinition(
     val id: Int,
     val regex: Regex,
-    val excludeAwaitMember: Boolean,
+    val excludeAfterDot: Boolean,
     val useSearchCache: Boolean
 )
 
@@ -178,8 +188,8 @@ internal class JoniOnigScanner(
         } else {
             val matcher = pattern.regex.matcher(bytes)
             var matchStartByte = matcher.searchUntil(byteStart, bytes.size, endNanos)
-            // Only the nonempty literal await can be rejected. Its matches never overlap.
-            while (pattern.excludeAwaitMember && matchStartByte >= 0 && string.followsDot(matchStartByte, endNanos)) {
+            // Nonempty whole words cannot overlap, so retry at the end of a rejected word.
+            while (pattern.excludeAfterDot && matchStartByte >= 0 && string.followsDot(matchStartByte, endNanos)) {
                 matchStartByte = matcher.searchUntil(matcher.end, bytes.size, endNanos)
             }
             if (matchStartByte == Matcher.FAILED) {

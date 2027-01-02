@@ -273,4 +273,28 @@ class JoniOnigScannerTest {
         val str = lib.createOnigString(text)
         assertNull(scanner.findNextMatchSync(str, text.length))
     }
+
+    @Test
+    fun `dot lookbehind retries whole ASCII words and preserves both captures`() {
+        val scanner = lib.createOnigScanner(listOf("""(?<!\.\s*)\b(yield)\b""", """(?<!\.\s*)\b(A_1)\b"""))
+        val line = lib.createOnigString(". yield yield .A_1 A_1")
+        val keyword = CaptureIndex(8, 13, 5)
+        val identifier = CaptureIndex(19, 22, 3)
+        assertEquals(MatchResult(0, listOf(keyword, keyword)), scanner.findNextMatchSync(line, 2))
+        assertEquals(MatchResult(1, listOf(identifier, identifier)), scanner.findNextMatchSync(line, 13))
+    }
+
+    @Test
+    fun `other variable width lookbehinds keep the Joni fallback`() {
+        val line = lib.createOnigString("x! é")
+        for (pattern in listOf(
+            """(?<!\.\s*)\b()\b""",
+            """(?<!\.\s*)\b(x|y)\b""",
+            """(?<!\.\s*)\b(é)\b""",
+            """(?<!\.\s*)\b(x)\b!"""
+        )) {
+            val scanner = lib.createOnigScanner(listOf(pattern))
+            assertNull(pattern, scanner.findNextMatchSync(line, 0))
+        }
+    }
 }
