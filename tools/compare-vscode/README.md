@@ -74,6 +74,7 @@ Compare two builds with separate output directories and the same corpus.
 the internal failure diagnostics. For extra documents, `--targeted FILE`
 appends a JSON array in the [targeted format](targeted.json) as suite `extra`.
 These ad hoc comparisons appear in the report and stay outside the expectations.
+See the [YAML checks](YAML.md) for an example with multiple grammar versions.
 
 A new or changed finding fails the command even if totals stay flat. The report
 marks new or changed findings with `status: "new"` and lists `added` and
