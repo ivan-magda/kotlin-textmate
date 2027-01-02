@@ -61,6 +61,35 @@ candidate's documented minimum and run this on an API 23 emulator or device:
 Keep the API 23-compatible default unless the maintainer changes the support target.
 Flag security updates that require a higher minimum for a separate compatibility decision.
 
+## Optional JDK 27 loader check
+
+Keep Gradle on JDK 17. Set `JDK27_HOME` to a JDK 27 installation and run this on a system
+with Bash, curl 7.83+ and shasum.
+
+```sh
+JDK27_HOME=/path/to/jdk-27 ./gradlew -I tools/check-jdk27/init.gradle :core:checkJdk27
+```
+
+The check downloads the [VS Code JavaScript grammar and regexp plist](https://github.com/microsoft/vscode/tree/2b340e82846db589c2575b1aee8aa9edb49c1479/extensions/javascript/syntaxes)
+to `build/check-jdk27` and verifies their SHA-256 hashes on every run. To reuse a local copy,
+set `TEXTMATE_CORPUS` to the directory containing `extensions/javascript/syntaxes`.
+
+Each input runs in a fresh JVM with the defaults and again with
+`--illegal-final-field-mutation=deny`. The output includes warnings and full exception chains.
+These were the results for `java.version=27.0.1.1 Core=0.6.0-SNAPSHOT Gson=2.14.0`.
+Core 0.5.1 gave the same results.
+
+| Input | Default | First field denied |
+| --- | --- | --- |
+| Minimal JSON | OK with warning | `RawGrammar.scopeName` |
+| JavaScript JSON | OK with warning | `RawGrammar.name` |
+| JavaScript regexp plist | OK with warning | `RawGrammar.fileTypes` |
+| `dark_vs.json` | OK with warning | `RawTheme.name` |
+
+The check passes when default loads return the expected values and each strict load
+reproduces its known failure. A different failure or a successful strict load fails the
+check so the change can be reviewed. See [#82](https://github.com/ivan-magda/kotlin-textmate/issues/82).
+
 ## Adding grammars and themes
 
 Keep one copy in [shared-assets](shared-assets/). Core test resources and sample app assets

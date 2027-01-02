@@ -1,0 +1,13 @@
+// Only the opt-in check needs Core's resolved runtime classpath.
+beforeProject { project ->
+    if (project.path != ':core') return
+    project.pluginManager.withPlugin('java') {
+        def runtime = project.sourceSets.main.runtimeClasspath
+        project.tasks.register('checkJdk27', Exec) {
+            workingDir project.rootDir
+            inputs.files(runtime)
+            commandLine 'bash', 'tools/check-jdk27/check.sh'
+            doFirst { args runtime.asPath }
+        }
+    }
+}
