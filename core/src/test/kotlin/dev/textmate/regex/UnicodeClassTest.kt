@@ -45,11 +45,13 @@ class UnicodeClassTest {
         }
     }
 
-    private fun checkMatch(pattern: String, input: String, start: Int, expected: String?) {
+    private fun checkMatch(pattern: String, input: String, expectedStart: Int, expected: String?) {
         val result = lib.createOnigScanner(listOf(pattern)).findNextMatchSync(lib.createOnigString(input), 0)
         val actual = result?.captureIndices?.first()
-        val message = "$pattern on '$input'"
-        assertEquals(message, expected?.let { CaptureIndex(start, start + it.length, it.length) }, actual)
+        val codePoints = input.codePoints().toArray().joinToString(" ") { "U+%04X".format(it) }
+        val message = "$pattern on '$input' ($codePoints)"
+        val expectedCapture = expected?.let { CaptureIndex(expectedStart, expectedStart + it.length, it.length) }
+        assertEquals(message, expectedCapture, actual)
         assertEquals(message, expected, actual?.let { input.substring(it.start, it.end) })
     }
 }
