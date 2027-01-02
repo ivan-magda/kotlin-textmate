@@ -19,16 +19,16 @@ the revisions, file selection, mappings and how to update the manifest.
 
 ## What the results mean
 
-These are the initial numbers with JDK 17, Joni 2.2.12, JCodings 1.0.67,
+These counts match [expected.tsv](expected.tsv) with JDK 17, Joni 2.2.12, JCodings 1.0.67,
 vscode-textmate 9.3.2 and vscode-oniguruma 2.0.1. Each difference column counts
 lines. The Any column counts a line once per document even when several fields
 differ or two documents share a filename.
 
 | Suite | Documents | Lines | Text | Depth | Binary | Any |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| A, one sample per grammar | 85 | 116 | 13 | 5 | 7 | 13 |
-| B, VS Code fixtures | 109 | 3,451 | 78 | 35 | 34 | 79 |
-| [Targeted cases](targeted.json) | 27 | 70 | 33 | 17 | 7 | 34 |
+| A, one sample per grammar | 85 | 116 | 12 | 5 | 7 | 12 |
+| B, VS Code fixtures | 109 | 3,451 | 76 | 33 | 34 | 76 |
+| [Targeted cases](targeted.json) | 27 | 70 | 29 | 15 | 7 | 30 |
 
 Each document starts with a fresh backend and registry. Both engines look up
 includes in the same pool of 85 grammars by scope. External injections are off
@@ -54,16 +54,16 @@ identified by suite, root scope and file.
   document index in `inputs.json`, `reference.json` and `kotlin.json`.
 - `fallback` records a static expression rejected during tokenization with
   candidate file paths and JSON pointers. Several grammars can contain the same
-  expression. Variants of an anchor can fail independently. A has 46 failures
-  in 18 roots, representing 25 distinct compiled strings.
+  expression. Variants of an anchor can fail independently. Set A has 45 failures
+  in 17 roots, representing 24 distinct compiled strings.
 - `missing` lists unresolved external scopes separately for each engine. The
   loaders can attempt different lookups. Check `available` before attributing
-  a difference to a missing grammar. All the initial misses are outside the
+  a difference to a missing grammar. All the recorded misses are outside the
   pool, including `text.html.php.blade`.
 - `rejected` reports a separate scan of all static `match`, `begin`, `end` and
   `while` fields. It uses core's `RegExpSource` normalization and checks all
   anchor variants, skipping `end` and `while` fields with backreferences.
-  Initially 52 fields in 19 files fail, comprising 35 distinct source expressions.
+  The scan rejects 50 fields in 18 files, comprising 34 distinct source expressions.
   Some remain dormant on these samples. Compilation success also cannot establish
   that a rule matches correctly.
 
