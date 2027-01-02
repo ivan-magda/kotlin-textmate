@@ -46,27 +46,27 @@ public class StateStackImpl(
             nameScopesList = null,
             contentNameScopesList = null
         )
+    }
 
-        private fun structuralEquals(a: StateStackImpl?, b: StateStackImpl?): Boolean {
-            var x = a
-            var y = b
-            while (true) {
-                if (x === y) return true
-                if (x == null && y == null) return true
-                if (x == null || y == null) return false
-                if (x.depth != y.depth || x.ruleId != y.ruleId || x.endRule != y.endRule) return false
-                // This flag controls whether \G can match at the start of the next line.
-                if (x.beginRuleCapturedEOL != y.beginRuleCapturedEOL) return false
-                x = x.parent
-                y = y.parent
-            }
-        }
-
-        private fun deepEquals(a: StateStackImpl, b: StateStackImpl): Boolean {
-            if (a === b) return true
-            if (!structuralEquals(a, b)) return false
-            return AttributedScopeStack.equals(a.contentNameScopesList, b.contentNameScopesList)
-        }
+    private fun sameFrame(other: StateStackImpl): Boolean {
+        // End rules restore name scopes. Popping a child restores its parent's content scopes.
+        // Compare just the additions at each boundary to avoid revisiting every parent scope.
+        return ruleId == other.ruleId &&
+            endRule == other.endRule &&
+            // This flag controls whether \G can match at the start of the next line.
+            beginRuleCapturedEOL == other.beginRuleCapturedEOL &&
+            AttributedScopeStack.equalExtensions(
+                leftScope = nameScopesList,
+                rightScope = other.nameScopesList,
+                leftBase = parent?.contentNameScopesList,
+                rightBase = other.parent?.contentNameScopesList
+            ) &&
+            AttributedScopeStack.equalExtensions(
+                leftScope = contentNameScopesList,
+                rightScope = other.contentNameScopesList,
+                leftBase = nameScopesList,
+                rightBase = other.nameScopesList
+            )
     }
 
     public fun push(
@@ -188,8 +188,15 @@ public class StateStackImpl(
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
-        if (other !is StateStackImpl) return false
-        return deepEquals(this, other)
+        if (other !is StateStackImpl || depth != other.depth) return false
+        var left: StateStackImpl? = this
+        var right: StateStackImpl? = other
+        while (left !== right) {
+            if (left == null || right == null || !left.sameFrame(right)) return false
+            left = left.parent
+            right = right.parent
+        }
+        return true
     }
 
     override fun hashCode(): Int {
@@ -200,10 +207,11 @@ public class StateStackImpl(
             hash = 31 * hash + el.ruleId.hashCode()
             hash = 31 * hash + (el.endRule?.hashCode() ?: 0)
             hash = 31 * hash + el.beginRuleCapturedEOL.hashCode()
+            // Hash boundary names without rehashing the entire path at each frame.
+            hash = 31 * hash + el.nameScopesList?.scopeName.hashCode()
+            hash = 31 * hash + el.contentNameScopesList?.scopeName.hashCode()
             el = el.parent
         }
-        // Include contentNameScopesList
-        hash = 31 * hash + (contentNameScopesList?.hashCode() ?: 0)
         return hash
     }
 

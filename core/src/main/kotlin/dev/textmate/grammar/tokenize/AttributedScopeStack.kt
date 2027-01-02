@@ -18,18 +18,30 @@ public class AttributedScopeStack private constructor(
             return AttributedScopeStack(null, ScopeStack(null, scopeName), tokenAttributes)
         }
 
-        public fun equals(a: AttributedScopeStack?, b: AttributedScopeStack?): Boolean {
-            var x = a
-            var y = b
-            while (true) {
-                if (x === y) return true
-                if (x == null && y == null) return true
-                if (x == null || y == null) return false
-                if (x.scopeName != y.scopeName || x.tokenAttributes != y.tokenAttributes) return false
-                x = x.parent
-                y = y.parent
+        public fun equals(a: AttributedScopeStack?, b: AttributedScopeStack?): Boolean =
+            equalExtensions(a, b, null, null)
+
+        // The caller compares the bases separately. If a path doesn't share its base,
+        // keep comparing by value instead of requiring identical scope objects.
+        internal fun equalExtensions(
+            leftScope: AttributedScopeStack?,
+            rightScope: AttributedScopeStack?,
+            leftBase: AttributedScopeStack?,
+            rightBase: AttributedScopeStack?
+        ): Boolean {
+            var left = leftScope
+            var right = rightScope
+            while (left !== right) {
+                if (left === leftBase && right === rightBase) break
+                if (left == null || right == null || !left.sameScope(right)) return false
+                left = left.parent
+                right = right.parent
             }
+            return true
         }
+
+        private fun AttributedScopeStack.sameScope(other: AttributedScopeStack): Boolean =
+            scopeName == other.scopeName && tokenAttributes == other.tokenAttributes
 
         internal fun fromExtension(
             namesScopeList: AttributedScopeStack?,
