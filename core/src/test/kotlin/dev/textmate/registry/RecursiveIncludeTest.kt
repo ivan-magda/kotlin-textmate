@@ -115,7 +115,9 @@ class RecursiveIncludeTest {
             "block" to RawRule(begin = "<", end = ">", patterns = paths),
             "left" to RawRule(patterns = listOf(include("nested"))),
             "right" to RawRule(patterns = listOf(include("nested"))),
-            "nested" to RawRule(patterns = listOf(include("block")))
+            // An empty group contributes no pattern that could make this path independent.
+            "nested" to RawRule(patterns = listOf(include("block"), include("empty"))),
+            "empty" to RawRule(patterns = emptyList())
         )
         // Enter from either side. The recursive reference can be inside the block
         // or inside the include-only rules that lead to it.

@@ -118,6 +118,7 @@ public class IncludeOnlyRule internal constructor(
 
     public val patterns: List<RuleId> = patterns.patterns
     public val hasMissingPatterns: Boolean = patterns.hasMissingPatterns
+    internal val contributesPatterns: Boolean = patterns.contributesPatterns
     internal override val dependsOnRecursiveInclude: Boolean = patterns.dependsOnRecursiveInclude
 
     @Volatile

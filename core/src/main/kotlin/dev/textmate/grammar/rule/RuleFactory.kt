@@ -6,6 +6,7 @@ import dev.textmate.grammar.raw.RawRule
 internal data class CompilePatternsResult(
     val patterns: List<RuleId>,
     val hasMissingPatterns: Boolean,
+    val contributesPatterns: Boolean,
     val dependsOnRecursiveInclude: Boolean
 )
 
@@ -122,7 +123,8 @@ internal object RuleFactory {
         repository: MutableMap<String, RawRule>
     ): CompilePatternsResult {
         val ruleIds = mutableListOf<RuleId>()
-        var onlyRecursiveIncludes = true
+        var hasRecursiveInclude = false
+        var hasIndependentPattern = false
 
         for (pattern in patterns.orEmpty()) {
             val reference = pattern.include?.let(::parseInclude)
@@ -150,21 +152,27 @@ internal object RuleFactory {
                 else -> false
             }
             if (!skipRule) {
-                if (!dependsOnNamedRecursion(rule, reference)) onlyRecursiveIncludes = false
                 ruleIds.add(ruleId)
+                // An empty group emits nothing. A begin rule emits its opener even without children.
+                if (dependsOnNamedRecursion(rule, reference)) {
+                    hasRecursiveInclude = true
+                } else if (rule !is IncludeOnlyRule || rule.contributesPatterns) {
+                    hasIndependentPattern = true
+                }
             }
         }
 
         return CompilePatternsResult(
             patterns = ruleIds,
             hasMissingPatterns = (patterns?.size ?: 0) != ruleIds.size,
-            dependsOnRecursiveInclude = ruleIds.isNotEmpty() && onlyRecursiveIncludes
+            contributesPatterns = hasRecursiveInclude || hasIndependentPattern,
+            dependsOnRecursiveInclude = hasRecursiveInclude && !hasIndependentPattern
         )
     }
 
     // Named includes can point to reserved IDs before the target rule is built.
     // Carry that dependency across scanner boundaries only for branches that
-    // would have no children without those references.
+    // would emit no patterns without those references.
     private fun dependsOnNamedRecursion(rule: Rule?, reference: IncludeReference?): Boolean {
         if (rule != null) return rule.dependsOnRecursiveInclude
         return reference is IncludeReference.TopLevelReference ||

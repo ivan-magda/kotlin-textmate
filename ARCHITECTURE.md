@@ -184,7 +184,7 @@ This departs from vscode-textmate, which stores the ID on the rule object itself
 
 A named include can refer to a reserved rule ID before compilation finishes.
 The compiler keeps the reference. It marks a branch as dependent on recursion
-only if every retained child depends on such a reference. This carries the
+only if it can contribute patterns solely through such references. This carries the
 dependency across begin rules, which start separate scanners.
 
 Each scanner expands include-only rules in grammar order. It remembers branches
