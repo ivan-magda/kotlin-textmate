@@ -50,6 +50,8 @@ uses before diagnosing missing scopes. The [First Mate JavaScript fixture](../co
 includes `source.js.regexp` from a separate grammar. The [snapshot grammar](../shared-assets/grammars/JavaScript.tmLanguage.json)
 does not use that external include.
 
+- [CssSelectorTest](../core/src/test/kotlin/dev/textmate/conformance/CssSelectorTest.kt)
+  checks a [Joni-specific CSS grammar edit](CSS.md) with reduced HTML and PHP hosts.
 - [GrammarTest](../core/src/test/kotlin/dev/textmate/grammar/GrammarTest.kt) exercises
   `BeginWhileRule` with Markdown raw blocks indented by four spaces and exits on unindented text.
 - [SentinelPatternTest](../core/src/test/kotlin/dev/textmate/conformance/SentinelPatternTest.kt)
