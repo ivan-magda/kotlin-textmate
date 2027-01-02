@@ -61,3 +61,17 @@ does not use that external include.
 
 If you use a local `vscode-textmate/` checkout, verify its remote and revision against the
 [baseline](#upstream-baseline). The snapshot checks use the locked npm packages.
+
+## Comparing VS Code grammars
+
+To compare both tokenizers on 85 grammars, 109 colorization fixtures and a
+separate set of targeted documents, run this from the repository root with
+Node.js 24, npm and the [development setup](../CONTRIBUTING.md#development-setup).
+
+```sh
+node tools/compare-vscode/compare.mjs
+```
+
+The [comparison guide](../tools/compare-vscode/README.md) explains offline
+reruns, input pins and how to review changes. The regular build and golden
+snapshot checks use no part of this external corpus.
