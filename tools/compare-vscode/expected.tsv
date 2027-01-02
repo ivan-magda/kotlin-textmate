@@ -6,8 +6,6 @@ A	source.c	extensions/cpp/syntaxes/c.tmLanguage.json	-	missing	2ed829bc53b708cff
 A	source.cpp	extensions/cpp/syntaxes/cpp.tmLanguage.json	-	missing	d4f97d04b7be7d68add97a82eb68f69c29f0e5c77dfb74b9b284b07d90123f67
 A	source.cpp.embedded.latex	extensions/latex/syntaxes/cpp-grammar-bailout.tmLanguage.json	-	missing	d4f97d04b7be7d68add97a82eb68f69c29f0e5c77dfb74b9b284b07d90123f67
 A	source.cpp.embedded.macro	extensions/cpp/syntaxes/cpp.embedded.macro.tmLanguage.json	-	missing	d4f97d04b7be7d68add97a82eb68f69c29f0e5c77dfb74b9b284b07d90123f67
-A	source.cs	extensions/csharp/syntaxes/csharp.tmLanguage.json	/repository/await-statement/begin	fallback	c3c936469d2fc3116d8db2042f48c6b9249cfff6065cb3d47af9545803ed12bb
-A	source.cs	extensions/csharp/syntaxes/csharp.tmLanguage.json	1	text	25e1fde57495bb9008556f3de7d943892a3527566eeacb0e4e774ef8d2d3a882
 A	source.css	extensions/css/syntaxes/css.tmLanguage.json	/repository/selector/begin	fallback	baada815bec55bebb5ed820dbba4854445998a73ee2a90c05c3981c67c1fb79e
 A	source.css	extensions/css/syntaxes/css.tmLanguage.json	/repository/shared-names/patterns/0/begin	fallback	634063a9fa296ce54c07a0565ceb6e89d2fe7a639e435c8979c6a07751f434d7
 A	source.css	extensions/css/syntaxes/css.tmLanguage.json	/repository/shared-names/patterns/1/begin	fallback	3f9110a3f78a3988f19d0e6e8b8e417e181ea463db4ddaacdddc90e6d08ab86c
@@ -97,7 +95,6 @@ B	source.cpp	test-78769.cpp	-	missing	d4f97d04b7be7d68add97a82eb68f69c29f0e5c77d
 B	source.cpp	test-80644.cpp	-	missing	d4f97d04b7be7d68add97a82eb68f69c29f0e5c77dfb74b9b284b07d90123f67
 B	source.cpp	test.cc	-	missing	d4f97d04b7be7d68add97a82eb68f69c29f0e5c77dfb74b9b284b07d90123f67
 B	source.cpp	test.cpp	-	missing	d4f97d04b7be7d68add97a82eb68f69c29f0e5c77dfb74b9b284b07d90123f67
-B	source.cs	test.cs	/repository/await-statement/begin	fallback	c3c936469d2fc3116d8db2042f48c6b9249cfff6065cb3d47af9545803ed12bb
 B	source.css	test-variables.css	/repository/selector/begin	fallback	baada815bec55bebb5ed820dbba4854445998a73ee2a90c05c3981c67c1fb79e
 B	source.css	test-variables.css	/repository/shared-names/patterns/0/begin	fallback	634063a9fa296ce54c07a0565ceb6e89d2fe7a639e435c8979c6a07751f434d7
 B	source.css	test-variables.css	/repository/shared-names/patterns/1/begin	fallback	3f9110a3f78a3988f19d0e6e8b8e417e181ea463db4ddaacdddc90e6d08ab86c
@@ -152,10 +149,6 @@ B	source.julia	test.jl	/repository/keyword/patterns/8/match	fallback	52ab02ec933
 B	source.lua	test.lua	-	missing	2ed829bc53b708cff1ab6fd2036a5ff0d7ce7c032b4a5d222670943a69ca43be
 B	source.perl	test.pl	-	missing	c19cfa539db25a5fdb55a9e752f0efed74463f72953e2569da15d22fc134a811
 B	source.perl	test2.pl	-	missing	c19cfa539db25a5fdb55a9e752f0efed74463f72953e2569da15d22fc134a811
-B	source.r	test.r	11	depth	57663fa3c529aae8cc82a70cba26599c794dc4090b56a2edf58280fafe09ab17
-B	source.r	test.r	11	text	ed809f90653bafb1b8ce34bd0f9fa5f2a334aa3ea92d018ac945cbf422e3f1fc
-B	source.r	test.r	12	depth	6967574dab42fffbf6694f1bf75f32cf5afc8ebd4430fdc3b783a6e0596e889f
-B	source.r	test.r	13	text	5cd7f64f8598bb287166b2780a31586877b5d3f60158cfd3f50f90ba442f6498
 B	source.rst	test.rst	-	missing	37e6e4e57184bb84ba24a0b5689684add6c932079fb2e09f55c515920ba9cf3d
 B	source.ruby	test.rb	-	missing	7b057be103c13c091f74a930b829c4e7a90cf28c04180dd0729349da85138e97
 B	source.ruby	test.rb	/patterns/106/begin	fallback	f3450e898558d29b16fee95e7f122abd4661882e98c2abd51aff875ed2e61c34
@@ -295,9 +288,7 @@ B	text.html.basic	test.html	/repository/selector/begin	fallback	baada815bec55beb
 B	text.html.basic	test.html	/repository/shared-names/patterns/0/begin	fallback	634063a9fa296ce54c07a0565ceb6e89d2fe7a639e435c8979c6a07751f434d7
 B	text.html.basic	test.html	/repository/shared-names/patterns/1/begin	fallback	3f9110a3f78a3988f19d0e6e8b8e417e181ea463db4ddaacdddc90e6d08ab86c
 B	text.html.basic	test.html	8	text	ddd66bb2aca64e2541341c8d0d27b7965606f4cb5a44514456a162361cb416c0
-B	text.html.cshtml	test.cshtml	/repository/await-statement/begin	fallback	c3c936469d2fc3116d8db2042f48c6b9249cfff6065cb3d47af9545803ed12bb
 B	text.html.markdown	issue-279576.md	-	missing	31ab972ea534cadf78d3e375bdea5fd64d03f63d016f42c9b18ff1f6f877e7d3
-B	text.html.markdown	issue-279576.md	/repository/await-statement/begin	fallback	c3c936469d2fc3116d8db2042f48c6b9249cfff6065cb3d47af9545803ed12bb
 B	text.html.markdown	md-math.md	-	missing	31ab972ea534cadf78d3e375bdea5fd64d03f63d016f42c9b18ff1f6f877e7d3
 B	text.html.markdown	md-math.md	/repository/strikethrough/match	fallback	f971a09bbbc1673647b4f1d3c93cc47f4b9c1edc82c07a36db46e598349cc2e5
 B	text.html.markdown	test-33886.md	-	missing	31ab972ea534cadf78d3e375bdea5fd64d03f63d016f42c9b18ff1f6f877e7d3
@@ -330,8 +321,6 @@ static	markdown.math.block	extensions/markdown-math/syntaxes/md-math-block.tmLan
 static	markdown.math.block	extensions/markdown-math/syntaxes/md-math-block.tmLanguage.json	/repository/single_dollar_math_block/begin	rejected	a3f12e83e88167685310e45ea887eeb5a6d288dd6e359543ae8203629f0ca79b
 static	markdown.math.inline	extensions/markdown-math/syntaxes/md-math-inline.tmLanguage.json	/repository/math_inline_double/match	rejected	0e320979f525c820c526ddb299c7d3b70b40891e017c08caeb2caae0894df117
 static	markdown.math.inline	extensions/markdown-math/syntaxes/md-math-inline.tmLanguage.json	/repository/math_inline_single/match	rejected	9a93ffcbe607b6db25edc7685c368c23836ef1295d97c3e9200c4d8e2596177f
-static	source.cs	extensions/csharp/syntaxes/csharp.tmLanguage.json	/repository/await-expression/match	rejected	5859653e930f9d7a388088647bd92f5195e5c31e1de6efbebcc00439ac592f59
-static	source.cs	extensions/csharp/syntaxes/csharp.tmLanguage.json	/repository/await-statement/begin	rejected	5859653e930f9d7a388088647bd92f5195e5c31e1de6efbebcc00439ac592f59
 static	source.css	extensions/css/syntaxes/css.tmLanguage.json	/repository/selector/begin	rejected	c886f8b187bfb73659a25f424dbb405014a8d3679465836d88c325a22ee498fa
 static	source.css	extensions/css/syntaxes/css.tmLanguage.json	/repository/shared-names/patterns/0/begin	rejected	8498e2ec213ffb2745954274aa4330f3a53757b5c3129f5c0f2393f752a736a9
 static	source.css	extensions/css/syntaxes/css.tmLanguage.json	/repository/shared-names/patterns/1/begin	rejected	d30a46625f6749179b3cdb56075fbaab22c753b32f344714a2ebbe0791fea73b
@@ -378,8 +367,6 @@ static	text.tex	extensions/latex/syntaxes/TeX.tmLanguage.json	/repository/condit
 static	text.tex	extensions/latex/syntaxes/TeX.tmLanguage.json	/repository/conditionals/end	rejected	151707b3f1534433e4681f4ce072909e9846cfbc1e0a2a1fd073b5cf6c4c6e22
 static	text.tex	extensions/latex/syntaxes/TeX.tmLanguage.json	/repository/iffalse-block/begin	rejected	cc308a58910929676f32e1d258c6e964178df79395024e7587154b3746d35a5e
 static	text.tex.markdown_latex_combined	extensions/latex/syntaxes/markdown-latex-combined.tmLanguage.json	/repository/strikethrough/match	rejected	9132c1a510c7dc83fa8433a35fcd427d1d05f51fb507bf48c4df9282dc8711cc
-targeted	source.cs	expression.cs	/repository/await-statement/begin	fallback	c3c936469d2fc3116d8db2042f48c6b9249cfff6065cb3d47af9545803ed12bb
-targeted	source.cs	expression.cs	2	text	613cce5a06523feeb926193f4d8fc661f4b7eb9fe7bbf31c4b0bdbd69c1835af
 targeted	source.go	unicode.go	1	text	fcdb99383b90cf1f0d1422ff8450b1dfdb80fc306d206fc85fb0612349e1d8e5
 targeted	source.js	declaration.js	/repository/var-expr/patterns/2/end	fallback	c0698fcdd93789e2a421fa4b1ad38a4b2a5a724cd855e979470c48c22ade609e
 targeted	source.js	declaration.js	1	depth	b40eec7ff0eeb28cb5b36df775173a92a0e9f3b8d3c01de59495435c0e934ba2
@@ -396,11 +383,6 @@ targeted	source.julia	alias.jl	1	text	bd9f533d94b95d49ae1ae6879ae722e29ecd789991
 targeted	source.kotlin	unicode.kt	1	text	8eee15784bd8a5fa9923491f85be52dd54d978bb2691cd8d071471348e72ff67
 targeted	source.kotlin	unicode.kt	2	text	974a8d22b68c6f6da503c7706e61edf366f4cbc41dfd38daa23d519ec242b439
 targeted	source.python	unicode.py	1	text	e72510d10f9b4f06b6e95806d06bb248ed7c92bb6739bc9a627e0dc47727ddad
-targeted	source.r	block.r	1	depth	1bb6d345edd1cd084d198ddd89b05af3003c12c897109b0f4a5a11dc2c8b95bb
-targeted	source.r	block.r	1	text	26ad0e00eae3c8b8bb63dc32144dddf4c9f030abb6b50d7f93de25c869b0f253
-targeted	source.r	block.r	2	depth	08b3c8138dbf8c5f55067cc216d6610868e247a8022c9014474f8fa751fdaec7
-targeted	source.r	block.r	2	text	a0274a5238a0304e7543178fc085708cf85e7b16c69a8d2829d5d7b8075983a1
-targeted	source.r	block.r	3	text	5cd7f64f8598bb287166b2780a31586877b5d3f60158cfd3f50f90ba442f6498
 targeted	source.shell	unicode.sh	1	binary	f02637c2ba2b649065c5e03d71589f197949ac5a5488f8d1a7460fde54287e60
 targeted	source.shell	unicode.sh	1	text	8c4febcc27e7bfa51b1b13eaa4985a6746251a191b063a759f0be1250f42ed94
 targeted	source.ts	declaration.ts	/repository/var-expr/patterns/2/end	fallback	c0698fcdd93789e2a421fa4b1ad38a4b2a5a724cd855e979470c48c22ade609e
