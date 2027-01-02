@@ -56,10 +56,16 @@ public class StateStackImpl(
             // This flag controls whether \G can match at the start of the next line.
             beginRuleCapturedEOL == other.beginRuleCapturedEOL &&
             AttributedScopeStack.equalExtensions(
-                nameScopesList, other.nameScopesList, parent?.contentNameScopesList, other.parent?.contentNameScopesList
+                leftScope = nameScopesList,
+                rightScope = other.nameScopesList,
+                leftBase = parent?.contentNameScopesList,
+                rightBase = other.parent?.contentNameScopesList
             ) &&
             AttributedScopeStack.equalExtensions(
-                contentNameScopesList, other.contentNameScopesList, nameScopesList, other.nameScopesList
+                leftScope = contentNameScopesList,
+                rightScope = other.contentNameScopesList,
+                leftBase = nameScopesList,
+                rightBase = other.nameScopesList
             )
     }
 
