@@ -22,15 +22,15 @@ class YamlPatternTest {
         val pattern = """\G[\x{85}[^-?:,\[\]{}#&*!|>'"%@` \p{Cntrl}\p{Surrogate}\x{FEFF}\x{FFFE}\x{FFFF}]]"""
         val scanner = lib.createOnigScanner(listOf(pattern))
         val line = lib.createOnigString("Foo x сервис 👋\uFEFF\uFFFE\uFFFF")
-        fun at(offset: Int) = scanner.findNextMatchSync(line, offset)?.captureIndices?.single()
+        fun matchAt(offset: Int) = scanner.findNextMatchSync(line, offset)?.captureIndices?.single()
 
-        assertEquals(CaptureIndex(0, 1, 1), at(0))
-        assertEquals(CaptureIndex(4, 5, 1), at(4))
-        assertEquals(CaptureIndex(6, 7, 1), at(6))
-        assertEquals(CaptureIndex(13, 15, 2), at(13))
-        // Search backwards on the same input. \G must follow the new start offset.
-        assertEquals(CaptureIndex(4, 5, 1), at(4))
-        for (offset in 15..17) assertNull(at(offset))
+        assertEquals(CaptureIndex(0, 1, 1), matchAt(0))
+        assertEquals(CaptureIndex(4, 5, 1), matchAt(4))
+        assertEquals(CaptureIndex(6, 7, 1), matchAt(6))
+        assertEquals(CaptureIndex(13, 15, 2), matchAt(13))
+        // Retry from an earlier offset on the same input. \G must follow the new start offset.
+        assertEquals(CaptureIndex(4, 5, 1), matchAt(4))
+        for (offset in 15..17) assertNull(matchAt(offset))
     }
 
     @Test
