@@ -22,7 +22,7 @@ kotlinxBenchmark = "0.4.16"
 detekt = "1.23.8"
 
 # Publishing
-mavenPublish = "0.35.0"
+mavenPublish = "0.37.0"
 dokka = "2.3.1"
 
 # API surface validation
