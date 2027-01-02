@@ -25,12 +25,16 @@ public class CodeHighlighter(
         public val DEFAULT_TIME_LIMIT: Duration = 500.milliseconds
     }
 
+    /**
+     * Preserves [code] verbatim, leaving LF, CR and CRLF separators unstyled.
+     * Android text layout may display a lone CR without a visible line break.
+     */
     public fun highlight(code: String): AnnotatedString {
-        val builder = AnnotatedString.Builder()
-        val lines = code.lines()
+        val builder = AnnotatedString.Builder(code)
+        var lineStart = 0
         var prevState: StateStack? = null
 
-        for ((index, line) in lines.withIndex()) {
+        for (line in code.lineSequence()) {
             val result = grammar.tokenizeLine(line, prevState, timeLimit)
             prevState = nextPrevState(prevState, result)
 
@@ -40,13 +44,12 @@ public class CodeHighlighter(
                 if (start >= end) continue
 
                 val style = theme.match(token.scopes)
-                builder.pushStyle(toSpanStyle(style))
-                builder.append(line.substring(start, end))
-                builder.pop()
+                builder.addStyle(toSpanStyle(style), lineStart + start, lineStart + end)
             }
 
-            if (index < lines.lastIndex) {
-                builder.append("\n")
+            lineStart += line.length
+            if (lineStart < code.length) {
+                lineStart += if (code.startsWith("\r\n", lineStart)) 2 else 1
             }
         }
 
