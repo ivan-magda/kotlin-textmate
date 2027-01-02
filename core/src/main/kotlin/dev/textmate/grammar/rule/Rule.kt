@@ -121,10 +121,17 @@ public class IncludeOnlyRule internal constructor(
     private var _cachedCompiledPatterns: RegExpSourceList? = null
 
     override fun collectPatterns(grammar: IRuleRegistry, out: RegExpSourceList) {
-        for (patternId in patterns) {
-            val rule = grammar.getRule(patternId) ?: continue
-            rule.collectPatterns(grammar, out)
+        // Stop only cycles on the current path. Sibling branches may include the same rule.
+        val active = HashSet<IncludeOnlyRule>()
+        fun expand(rule: IncludeOnlyRule) {
+            if (!active.add(rule)) return
+            for (patternId in rule.patterns) {
+                val child = grammar.getRule(patternId) ?: continue
+                if (child is IncludeOnlyRule) expand(child) else child.collectPatterns(grammar, out)
+            }
+            active.remove(rule)
         }
+        expand(this)
     }
 
     override fun compile(grammar: IRuleRegistryOnigLib, endRegexSource: String?): CompiledRule {

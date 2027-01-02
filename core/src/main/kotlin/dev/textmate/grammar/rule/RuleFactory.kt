@@ -147,7 +147,7 @@ internal object RuleFactory {
                             val extRepo = helper.getExternalGrammarRepository(reference.scopeName, repository)
                             val selfRule = extRepo?.get("\$self")
                             if (selfRule != null) {
-                                ruleId = resolveRuleIdIfNotInProgress(selfRule, helper, extRepo)
+                                ruleId = getCompiledRuleId(selfRule, helper, extRepo)
                             }
                         }
 
@@ -155,7 +155,7 @@ internal object RuleFactory {
                             val extRepo = helper.getExternalGrammarRepository(reference.scopeName, repository)
                             val externalIncludedRule = extRepo?.get(reference.ruleName)
                             if (externalIncludedRule != null) {
-                                ruleId = resolveRuleIdIfNotInProgress(externalIncludedRule, helper, extRepo)
+                                ruleId = getCompiledRuleId(externalIncludedRule, helper, extRepo)
                             }
                         }
                     }
@@ -200,16 +200,5 @@ internal object RuleFactory {
         repository["\$base"] = base ?: selfRule
 
         return repository
-    }
-
-    private fun resolveRuleIdIfNotInProgress(
-        desc: RawRule,
-        helper: IRuleFactoryHelper,
-        repository: MutableMap<String, RawRule>
-    ): RuleId? {
-        val existingId = helper.getCachedRuleId(desc)
-        val inProgress = existingId != null && helper.getRule(existingId) == null
-        if (inProgress) return null
-        return getCompiledRuleId(desc, helper, repository)
     }
 }
