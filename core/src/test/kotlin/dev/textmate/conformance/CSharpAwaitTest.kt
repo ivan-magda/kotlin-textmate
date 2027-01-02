@@ -55,16 +55,17 @@ class CSharpAwaitTest {
         )
         val expression = RawRule(match = AWAIT, name = SCOPE)
         val scopes = listOf("source.cs", SCOPE)
-        for ((rule, line, token) in listOf(
-            Triple(statement, "class C { async Task M() { await Work(); } }", Token(27, 32, scopes)),
-            Triple(expression, "var result = await Work();", Token(13, 18, scopes))
-        )) {
+
+        fun assertAwait(rule: RawRule, line: String, expected: Token) {
             val raw = RawGrammar("source.cs", patterns = listOf(rule))
             val grammar = Grammar(raw.scopeName, raw, lib)
             val result = grammar.tokenizeLine(line)
-            assertEquals(token, result.tokens.singleOrNull { it.scopes == scopes })
-            assertEquals(1, result.ruleStack.depth)
+            assertEquals(line, expected, result.tokens.singleOrNull { it.scopes == scopes })
+            assertEquals(line, 1, result.ruleStack.depth)
         }
+
+        assertAwait(statement, "class C { async Task M() { await Work(); } }", Token(27, 32, scopes))
+        assertAwait(expression, "var result = await Work();", Token(13, 18, scopes))
     }
 
     private companion object {
