@@ -19,7 +19,6 @@ class JoniPatternFailureTest {
                 val result = Grammar(raw.scopeName, raw, lib).tokenizeLine("ok")
                 assertEquals("keyword.test", result.tokens.single().scopes.last())
             }
-            assertEquals(1, lib.sentinelPatternCount)
             assertEquals(setOf(invalid), lib.failedPatterns)
         }
     }

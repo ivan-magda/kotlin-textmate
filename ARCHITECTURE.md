@@ -134,7 +134,7 @@ representable color for IDs above 255 (background) or 511 (foreground).
 
 Joni (Java Oniguruma) cannot compile patterns with backreferences inside lookbehind assertions (e.g., `(?<=_\1)`). Instead of crashing, `JoniOnigLib.compilePattern()` catches `JOniException` and returns a never-matching sentinel regex `(?!)`. Pattern indices stay stable (critical for rule ID mapping). Unsupported patterns silently never match; text falls through to the parent scope.
 
-**Why:** A single unsupported pattern in a 3000-rule grammar should not crash the entire tokenizer. In practice, only 1 pattern out of the 4 shipped grammars is affected (Markdown strikethrough). The internal sentinel count tracks unique static grammar patterns for regression testing.
+**Why:** A single unsupported pattern in a 3000-rule grammar should not crash the entire tokenizer. In practice, only 1 pattern out of the 4 shipped grammars is affected (Markdown strikethrough). Tests compare an internal snapshot of the rejected static patterns, including resolved anchor variants.
 
 ### Regex cache lifetime
 
@@ -225,7 +225,7 @@ vscode-textmate is single-threaded (JavaScript), so synchronization and immutabl
 
 **Layered caching.** Rules reuse scanners for each anchor combination. Static patterns can share a compiled Joni regex even when the surrounding rule uses different delimiters. See [benchmark results](docs/BENCHMARK.md).
 
-**Graceful degradation.** The sentinel pattern mechanism is well-designed: unsupported regex patterns silently become no-ops, indices stay stable, and the count is tracked for testing. Only 1 out of ~4500 patterns across 4 grammars degrades.
+**Graceful degradation.** The sentinel pattern mechanism is well-designed: unsupported regex patterns silently become no-ops, indices stay stable, and tests track rejected patterns by identity. Only 1 out of ~4500 patterns across 4 grammars degrades.
 
 **Shared parser.** Compose can keep scope boundaries while editors can consume packed attributes from the same grammar.
 
@@ -243,6 +243,6 @@ vscode-textmate is single-threaded (JavaScript), so synchronization and immutabl
 
 **`CaptureRule` should not extend `Rule`.** It overrides all three abstract methods (`collectPatterns`, `compile`, `compileAG`) with `throw UnsupportedOperationException`. This is a Liskov Substitution violation. A v2 could extract `CompilableRule` as the base and keep `CaptureRule` separate.
 
-**Observability for degraded patterns.** The sentinel count is `internal` — consumers have no way to know why certain syntax isn't highlighted. An optional diagnostic callback or a public `diagnostics()` method would help integrators debug grammar issues.
+**Observability for degraded patterns.** The set of rejected patterns is `internal` — consumers have no way to know why certain syntax isn't highlighted. An optional diagnostic callback or a public `diagnostics()` method would help integrators debug grammar issues.
 
 **Compose UI tests.** The existing tests cover state selection after a timeout. `CodeHighlighter` (token→AnnotatedString conversion) is testable without an Android emulator and should have unit tests covering index clamping, font style mapping, and empty-line handling.
