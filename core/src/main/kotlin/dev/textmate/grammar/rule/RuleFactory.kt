@@ -5,7 +5,8 @@ import dev.textmate.grammar.raw.RawRule
 
 internal data class CompilePatternsResult(
     val patterns: List<RuleId>,
-    val hasMissingPatterns: Boolean
+    val hasMissingPatterns: Boolean,
+    val dependsOnRecursiveInclude: Boolean
 )
 
 internal object RuleFactory {
@@ -120,69 +121,64 @@ internal object RuleFactory {
         helper: IRuleFactoryHelper,
         repository: MutableMap<String, RawRule>
     ): CompilePatternsResult {
-        val r = mutableListOf<RuleId>()
+        val ruleIds = mutableListOf<RuleId>()
+        var onlyRecursiveIncludes = true
 
-        if (patterns != null) {
-            for (pattern in patterns) {
-                var ruleId: RuleId? = null
+        for (pattern in patterns.orEmpty()) {
+            val reference = pattern.include?.let(::parseInclude)
+            val ruleId = when (reference) {
+                null -> getCompiledRuleId(pattern, helper, repository)
+                is IncludeReference.BaseReference,
+                is IncludeReference.SelfReference ->
+                    repository[pattern.include]?.let { getCompiledRuleId(it, helper, repository) }
 
-                if (pattern.include != null) {
-                    when (val reference = parseInclude(pattern.include)) {
-                        is IncludeReference.BaseReference,
-                        is IncludeReference.SelfReference -> {
-                            val repoRule = repository[pattern.include]
-                            if (repoRule != null) {
-                                ruleId = getCompiledRuleId(repoRule, helper, repository)
-                            }
-                        }
+                is IncludeReference.RelativeReference ->
+                    repository[reference.ruleName]?.let { getCompiledRuleId(it, helper, repository) }
 
-                        is IncludeReference.RelativeReference -> {
-                            val localIncludedRule = repository[reference.ruleName]
-                            if (localIncludedRule != null) {
-                                ruleId = getCompiledRuleId(localIncludedRule, helper, repository)
-                            }
-                        }
+                is IncludeReference.TopLevelReference ->
+                    compileExternal(reference.scopeName, "\$self", helper, repository)
 
-                        is IncludeReference.TopLevelReference -> {
-                            val extRepo = helper.getExternalGrammarRepository(reference.scopeName, repository)
-                            val selfRule = extRepo?.get("\$self")
-                            if (selfRule != null) {
-                                ruleId = getCompiledRuleId(selfRule, helper, extRepo)
-                            }
-                        }
+                is IncludeReference.TopLevelRepositoryReference ->
+                    compileExternal(reference.scopeName, reference.ruleName, helper, repository)
+            } ?: continue
 
-                        is IncludeReference.TopLevelRepositoryReference -> {
-                            val extRepo = helper.getExternalGrammarRepository(reference.scopeName, repository)
-                            val externalIncludedRule = extRepo?.get(reference.ruleName)
-                            if (externalIncludedRule != null) {
-                                ruleId = getCompiledRuleId(externalIncludedRule, helper, extRepo)
-                            }
-                        }
-                    }
-                } else {
-                    ruleId = getCompiledRuleId(pattern, helper, repository)
-                }
-
-                if (ruleId != null) {
-                    // Maybe null for circular references during compilation
-                    val skipRule = when (val rule = helper.getRule(ruleId)) {
-                        is IncludeOnlyRule -> rule.hasMissingPatterns && rule.patterns.isEmpty()
-                        is BeginEndRule -> rule.hasMissingPatterns && rule.patterns.isEmpty()
-                        is BeginWhileRule -> rule.hasMissingPatterns && rule.patterns.isEmpty()
-                        else -> false
-                    }
-
-                    if (!skipRule) {
-                        r.add(ruleId)
-                    }
-                }
+            val rule = helper.getRule(ruleId)
+            val skipRule = when (rule) {
+                is IncludeOnlyRule -> rule.hasMissingPatterns && rule.patterns.isEmpty()
+                is BeginEndRule -> rule.hasMissingPatterns && rule.patterns.isEmpty()
+                is BeginWhileRule -> rule.hasMissingPatterns && rule.patterns.isEmpty()
+                else -> false
+            }
+            if (!skipRule) {
+                if (!dependsOnNamedRecursion(rule, reference)) onlyRecursiveIncludes = false
+                ruleIds.add(ruleId)
             }
         }
 
         return CompilePatternsResult(
-            patterns = r,
-            hasMissingPatterns = (patterns?.size ?: 0) != r.size
+            patterns = ruleIds,
+            hasMissingPatterns = (patterns?.size ?: 0) != ruleIds.size,
+            dependsOnRecursiveInclude = ruleIds.isNotEmpty() && onlyRecursiveIncludes
         )
+    }
+
+    // Named includes can point to reserved IDs before the target rule is built.
+    // Carry that dependency across scanner boundaries only for branches that
+    // would have no children without those references.
+    private fun dependsOnNamedRecursion(rule: Rule?, reference: IncludeReference?): Boolean {
+        if (rule != null) return rule.dependsOnRecursiveInclude
+        return reference is IncludeReference.TopLevelReference ||
+            reference is IncludeReference.TopLevelRepositoryReference
+    }
+
+    private fun compileExternal(
+        scopeName: String,
+        ruleName: String,
+        helper: IRuleFactoryHelper,
+        repository: MutableMap<String, RawRule>
+    ): RuleId? {
+        val external = helper.getExternalGrammarRepository(scopeName, repository) ?: return null
+        return external[ruleName]?.let { getCompiledRuleId(it, helper, external) }
     }
 
     fun initGrammarRepository(grammar: RawGrammar, base: RawRule? = null): MutableMap<String, RawRule> {
