@@ -60,7 +60,11 @@ public class JoniOnigLib : IOnigLib {
     }
 
     private fun compilePattern(pattern: String, id: Int, trackSentinel: Boolean): PatternDefinition {
-        val patternBytes = pattern.toByteArray(Charsets.UTF_8)
+        // Joni rejects the variable-width lookbehind shared by the C# await rules.
+        // Keep both captures intact and check the excluded prefix at each match.
+        val excludeMember = pattern == """(?<!\.\s*)\b(await)\b"""
+        val source = if (excludeMember) """\b(await)\b""" else pattern
+        val patternBytes = source.toByteArray(Charsets.UTF_8)
         val regex = try {
             Regex(
                 patternBytes,
@@ -78,6 +82,7 @@ public class JoniOnigLib : IOnigLib {
         return PatternDefinition(
             id = id,
             regex = regex,
+            excludeMember = excludeMember,
             useSearchCache = id >= 0 && !pattern.contains("\\G") && !pattern.contains("\\K")
         )
     }
@@ -96,6 +101,7 @@ internal class SearchTimeoutException(cause: Throwable? = null) : RuntimeExcepti
 internal class PatternDefinition(
     val id: Int,
     val regex: Regex,
+    val excludeMember: Boolean,
     val useSearchCache: Boolean
 )
 
@@ -171,10 +177,10 @@ internal class JoniOnigScanner(
             if (cache.matched) checkNotNull(cache.region) else null
         } else {
             val matcher = pattern.regex.matcher(bytes)
-            val status = if (endNanos == null) {
-                matcher.search(byteStart, bytes.size, Option.DEFAULT)
-            } else {
-                matcher.searchUntil(byteStart, bytes.size, endNanos)
+            var status = matcher.searchUntil(byteStart, bytes.size, endNanos)
+            // Only the nonempty literal await can be rejected. Its matches never overlap.
+            while (pattern.excludeMember && status >= 0 && string.followsDot(status, endNanos)) {
+                status = matcher.searchUntil(matcher.getEnd(), bytes.size, endNanos)
             }
             if (status == Matcher.FAILED) {
                 if (cache != null) cache.recordMiss(stringId, byteStart)
@@ -187,7 +193,18 @@ internal class JoniOnigScanner(
         }
     }
 
-    private fun Matcher.searchUntil(start: Int, end: Int, endNanos: Long): Int {
+    private fun OnigString.followsDot(byteOffset: Int, endNanos: Long?): Boolean {
+        // Look behind the actual match even when the search started inside the whitespace.
+        var index = byteToCharOffset(byteOffset) - 1
+        while (index >= 0 && UTF8Encoding.INSTANCE.isSpace(content[index].code)) {
+            if (endNanos != null) checkBudget(endNanos)
+            index--
+        }
+        return index >= 0 && content[index] == '.'
+    }
+
+    private fun Matcher.searchUntil(start: Int, end: Int, endNanos: Long?): Int {
+        if (endNanos == null) return search(start, end, Option.DEFAULT)
         // Joni starts its own clock on each search and checks it during backtracking.
         setTimeout(checkBudget(endNanos))
         return try {
