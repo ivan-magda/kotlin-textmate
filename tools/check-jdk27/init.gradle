@@ -1,13 +1,26 @@
-// Only the opt-in check needs Core's resolved runtime classpath.
+import org.gradle.process.CommandLineArgumentProvider
+
+// Gradle tracks the classpath as an input. Convert it to a single shell argument
+// only when Exec builds the command line.
+class RuntimeClasspathArgument implements CommandLineArgumentProvider {
+    @Classpath
+    FileCollection classpath
+
+    @Override
+    Iterable<String> asArguments() {
+        return [classpath.asPath]
+    }
+}
+
 beforeProject { project ->
     if (project.path != ':core') return
     project.pluginManager.withPlugin('java') {
-        def runtime = project.sourceSets.main.runtimeClasspath
         project.tasks.register('checkJdk27', Exec) {
+            group = 'verification'
+            description = 'Checks grammar and theme loading under JDK 27 final-field rules.'
             workingDir project.rootDir
-            inputs.files(runtime)
             commandLine 'bash', 'tools/check-jdk27/check.sh'
-            doFirst { args runtime.asPath }
+            argumentProviders.add(new RuntimeClasspathArgument(classpath: project.sourceSets.main.runtimeClasspath))
         }
     }
 }
