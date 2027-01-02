@@ -1,67 +1,50 @@
 package dev.textmate.conformance
 
+import dev.textmate.grammar.Grammar
+import dev.textmate.grammar.tokenize.StateStack
 import dev.textmate.regex.JoniOnigLib
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/**
- * Asserts the exact number of regex patterns that fell back to the
- * never-matching sentinel due to Joni compilation failures.
- * Catches silent degradation from Joni or grammar updates.
- */
 class SentinelPatternTest {
 
     @Test
-    fun `JSON grammar has 0 sentinel patterns`() {
-        val onigLib = JoniOnigLib()
-        loadAndCompileGrammar("grammars/JSON.tmLanguage.json", onigLib)
-        assertEquals("JSON should have no sentinel patterns", 0, onigLib.sentinelPatternCount)
+    fun `JSON grammar has no sentinel patterns`() {
+        assertFailedPatterns("grammars/JSON.tmLanguage.json", emptySet())
     }
 
     @Test
-    fun `Kotlin grammar has 0 sentinel patterns`() {
-        val onigLib = JoniOnigLib()
-        loadAndCompileGrammar("grammars/kotlin.tmLanguage.json", onigLib)
-        assertEquals("Kotlin should have no sentinel patterns", 0, onigLib.sentinelPatternCount)
+    fun `Kotlin grammar has no sentinel patterns`() {
+        assertFailedPatterns("grammars/kotlin.tmLanguage.json", emptySet())
     }
 
     @Test
-    fun `JavaScript grammar has 0 sentinel patterns`() {
-        val onigLib = JoniOnigLib()
-        loadAndCompileGrammar("grammars/JavaScript.tmLanguage.json", onigLib)
-        assertEquals("JavaScript should have no sentinel patterns", 0, onigLib.sentinelPatternCount)
+    fun `JavaScript grammar has no sentinel patterns`() {
+        assertFailedPatterns("grammars/JavaScript.tmLanguage.json", emptySet())
     }
 
     @Test
-    fun `Markdown grammar has exactly 1 sentinel pattern`() {
-        val onigLib = JoniOnigLib()
-        loadAndCompileGrammar("grammars/markdown.tmLanguage.json", onigLib)
-        assertEquals(
-            "Markdown should have exactly 1 sentinel (strikethrough)",
-            1,
-            onigLib.sentinelPatternCount
-        )
+    fun `only Markdown strikethrough falls back`() {
+        val strikethrough = """(?<!\\)(~{2,})(?!(?<=\w~~)_)((?:[^~]|(?!(?<![~\\])\1(?!~))~)*+)(\1)(?!(?<=_\1)\w)"""
+        assertFailedPatterns("grammars/markdown.tmLanguage.json", setOf(strikethrough))
     }
 
-    private fun loadAndCompileGrammar(resourcePath: String, onigLib: JoniOnigLib) {
-        val rawGrammar = ConformanceTestSupport.loadRawGrammar(resourcePath)
-        val grammar = dev.textmate.grammar.Grammar(
-            rawGrammar.scopeName,
-            rawGrammar,
-            onigLib
-        )
-        // Tokenize representative text to trigger lazy pattern compilation.
-        // Only rules actually entered get their sub-patterns compiled, so deeply
-        // nested rules not exercised here won't be counted.
+    private fun assertFailedPatterns(resourcePath: String, expected: Set<String>) {
+        val onigLib = JoniOnigLib()
+        val raw = ConformanceTestSupport.loadRawGrammar(resourcePath)
+        val grammar = Grammar(raw.scopeName, raw, onigLib)
+        // Lazy compilation only covers the rules reached by these lines.
         val lines = listOf(
             "# heading",
             "some **bold** and ~~strike~~ text",
             "{ \"key\": true }",
             "fun main() { val x = 1 }"
         )
-        var state: dev.textmate.grammar.tokenize.StateStack? = null
+        var state: StateStack? = null
         for (line in lines) {
             state = grammar.tokenizeLine(line, state).ruleStack
         }
+        val actual = onigLib.failedPatterns
+        assertEquals("$resourcePath added ${actual - expected}, removed ${expected - actual}", expected, actual)
     }
 }

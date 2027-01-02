@@ -63,16 +63,16 @@ Add test in `core/src/test/kotlin/dev/textmate/conformance/SentinelPatternTest.k
 
 ```kotlin
 @Test
-fun `<Label> grammar has 0 sentinel patterns`() {
-    val onigLib = JoniOnigLib()
-    loadAndCompileGrammar("grammars/<Grammar>.tmLanguage.json", onigLib)
-    assertEquals("<Label> should have no sentinel patterns", 0, onigLib.sentinelPatternCount)
+fun `<Label> grammar has no sentinel patterns`() {
+    assertFailedPatterns("grammars/<Grammar>.tmLanguage.json", emptySet())
 }
 ```
 
-If the grammar uses backreferences inside lookbehinds (like Markdown's strikethrough), expect >0 sentinels. Run the test first with 0 — if it fails, the actual count tells you the correct value.
+Add a representative line for the new language to the list in `assertFailedPatterns`.
+Compilation is lazy, so an empty failure set may mean the sample missed the relevant rules.
 
-**Important:** `loadAndCompileGrammar()` tokenizes fixed representative lines. Lazy compilation means only exercised rules get compiled. You MUST add at least one representative line for the new language to the `lines` list inside `loadAndCompileGrammar()` in `SentinelPatternTest.kt`, otherwise 0 sentinels passes vacuously.
+Investigate each added or removed expression. If Joni cannot support a rule, record
+the exact rejected strings in the expected set, including resolved anchor variants.
 
 ### 6. Run tests
 
@@ -98,7 +98,7 @@ Commit all new/changed files: grammar file, corpus, snapshot, generator config, 
 
 ## Common Mistakes
 
-- **Forgetting sentinel test** — sentinels silently degrade tokenization; always verify count
+- **Forgetting sentinel test** — check the exact set of rejected expressions for every grammar
 - **Not checking vscode-textmate clone** — reusable corpus files often exist in `test-cases/themes/tests/`
 - **Wrong grammar file casing** — use exact filename (e.g., `JavaScript.tmLanguage.json` not `javascript.tmLanguage.json`)
 - **Generator without `npm install`** — `node_modules` not committed; always install first
