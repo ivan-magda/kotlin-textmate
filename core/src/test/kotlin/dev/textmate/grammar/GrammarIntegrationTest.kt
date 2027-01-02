@@ -102,6 +102,58 @@ class GrammarIntegrationTest {
         assertEquals(left.hashCode(), right.hashCode())
     }
 
+    private fun capturedScopesGrammar(): Grammar {
+        val block = RawRule(
+            begin = "(.+)\\|(.+)",
+            end = ">",
+            name = "$1",
+            contentName = "$2",
+            patterns = listOf(RawRule(begin = "(.+)<", end = "!", name = "$1"))
+        )
+        val raw = RawGrammar(scopeName = "source.test", patterns = listOf(block))
+        return Grammar(raw.scopeName, raw, JoniOnigLib())
+    }
+
+    @Test
+    fun `equal content scopes can give the closing delimiter different name scopes`() {
+        val grammar = capturedScopesGrammar()
+        val left = grammar.tokenizeLine("meta.a|meta.b meta.c").ruleStack
+        val right = grammar.tokenizeLine("meta.a meta.b|meta.c").ruleStack
+
+        assertEquals(grammar.tokenizeLine("body", left).tokens, grammar.tokenizeLine("body", right).tokens)
+        assertEquals(Token(0, 1, listOf("source.test", "meta.a")), grammar.tokenizeLine(">", left).tokens.single())
+        assertEquals(
+            Token(0, 1, listOf("source.test", "meta.a", "meta.b")),
+            grammar.tokenizeLine(">", right).tokens.single()
+        )
+        assertNotEquals(left, right)
+    }
+
+    @Test
+    fun `identical child scopes do not hide a change to a parent's name or content scopes`() {
+        val grammar = capturedScopesGrammar()
+        fun nested(outer: String, inner: String) = tokenizeLines(grammar, outer, inner).last().second.ruleStack
+
+        val original = nested("meta.a|meta.b meta.c", "meta.child<")
+        val changedName = nested("meta.a meta.b|meta.c", "meta.child<")
+        val changedContent = nested("meta.a|meta.b", "meta.c meta.child<")
+        val rebuilt = nested("meta.a|meta.b meta.c", "meta.child<")
+        assertEquals(original, rebuilt)
+        assertEquals(original.hashCode(), rebuilt.hashCode())
+
+        val before = grammar.tokenizeLine("!x>", original).tokens
+        val afterName = grammar.tokenizeLine("!x>", changedName).tokens
+        val afterContent = grammar.tokenizeLine("!x>", changedContent).tokens
+        assertEquals(before.first(), afterName.first())
+        assertEquals(before.first(), afterContent.first())
+        assertEquals(Token(1, 2, listOf("source.test", "meta.a", "meta.b", "meta.c")), before[1])
+        assertEquals(Token(1, 2, listOf("source.test", "meta.a", "meta.b")), afterContent[1])
+        assertEquals(Token(2, 3, listOf("source.test", "meta.a")), before.last())
+        assertEquals(Token(2, 3, listOf("source.test", "meta.a", "meta.b")), afterName.last())
+        assertNotEquals(original, changedContent)
+        assertNotEquals(original, changedName)
+    }
+
     // --- JSON integration tests ---
 
     @Test
