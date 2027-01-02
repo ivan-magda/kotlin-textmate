@@ -53,8 +53,8 @@ does not use that external include.
 - [GrammarTest](../core/src/test/kotlin/dev/textmate/grammar/GrammarTest.kt) exercises
   `BeginWhileRule` with Markdown raw blocks indented by four spaces and exits on unindented text.
 - [SentinelPatternTest](../core/src/test/kotlin/dev/textmate/conformance/SentinelPatternTest.kt)
-  uses representative lines to reach nested patterns because compilation is lazy. Counts cover
-  only the paths exercised. An empty line alone can miss unsupported patterns.
+  uses representative lines to reach nested patterns because compilation is lazy. It checks the exact rejected
+  patterns on those paths, including resolved anchor variants. An empty line alone can miss unsupported patterns.
 - [FirstMateConformanceTest](../core/src/test/kotlin/dev/textmate/conformance/FirstMateConformanceTest.kt)
   uses the fixture's grammar list as a resolution pool. When a case is skipped, check how
   `canRun()` resolves the target by `grammarPath` or `grammarScopeName`.

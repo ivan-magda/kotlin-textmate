@@ -25,6 +25,9 @@ public class JoniOnigLib : IOnigLib {
     /** Number of unique static grammar patterns that fell back to the never-matching sentinel. */
     internal val sentinelPatternCount: Int get() = _sentinelPatterns.size
 
+    /** Snapshot of the static patterns Joni rejected, after resolving anchors. */
+    internal val failedPatterns: Set<String> get() = _sentinelPatterns.toSet()
+
     internal val cachedPatternCount: Int get() = patternDefinitions.size
 
     internal val currentThreadCacheSlotCount: Int get() = patternCaches.slotCountForCurrentThread()

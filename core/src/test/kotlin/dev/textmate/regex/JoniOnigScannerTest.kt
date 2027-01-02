@@ -237,6 +237,8 @@ class JoniOnigScannerTest {
         assertEquals(1, result!!.index)
         assertEquals(0, result.captureIndices[0].start)
         assertEquals(3, result.captureIndices[0].end)
+        // A plain list may contain document text, so its failures stay local.
+        assertEquals(emptySet<String>(), lib.failedPatterns)
     }
 
     // Test 16: Empty patterns list
