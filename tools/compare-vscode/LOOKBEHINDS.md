@@ -49,8 +49,11 @@ two conditional rules in TeX only run inside the outer block that Joni already m
 - TeX and LaTeX agree again after the outer close. Top-level `\iftrue` alone
   misses the nested rule on both engines. In the combined Markdown and LaTeX
   grammar the plain paragraph only reaches the opening false block in the reference.
-  A fenced LaTeX document reaches all three expressions. Its opening fence already
-  differs before the conditional, so those host differences have more than one cause.
+  The fenced LaTeX example reaches all three expressions in the reference.
+  On the original Kotlin baseline the opening fence itself differed. With the
+  [recursive include fix](https://github.com/ivan-magda/kotlin-textmate/pull/88),
+  both engines enter the embedded grammar at depth 3. Joni still misses
+  `\iffalse`, so the line `inside` lacks its comment scope.
 - Markdown registers the block, inline and codeblock injections on `text.html.markdown`.
   All four rejected math expressions are distinct from the strikethrough fallback.
   Escaped delimiters, an unfinished inline span and fenced math agree. Adjacent spans
